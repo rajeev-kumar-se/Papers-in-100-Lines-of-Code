@@ -167,7 +167,7 @@ if __name__ == "__main__":
 
     # Arch Prep
     batch_size = 64
-
+    # More reading: https://github.com/ifm-ai/PAN2/blob/main/config/pretrain_29B_720p.yaml
     denoiser_model = UNet()
     diffusion_model = DiffusionModel(1000, denoiser_model).to(device)
 
