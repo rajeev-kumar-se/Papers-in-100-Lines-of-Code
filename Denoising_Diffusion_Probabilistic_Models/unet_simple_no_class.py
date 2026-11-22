@@ -43,6 +43,8 @@ e = F.silu(e)
 e = nn.Linear(256, 256)(e)                                                       # [B,256] temb
 
 # 3x3 conv, padding=1 keeps H,W; 1 -> 32 channels (the "base" width).
+# https://sesen.ai/cnn-layer-visualizer
+# https://sesen.ai/convolution-visualizer
 x = nn.Conv2d(1, 32, 3, padding=1)(x)
 # BatchNorm: per-channel mean/var over batch+H+W, so activations stay O(1) and
 # the 3e-4 learning rate works. (This is why sampling must be done in eval mode.)
@@ -50,15 +52,18 @@ x = nn.BatchNorm2d(32)(x)
 x = F.relu(x)
 # Second conv of the "DoubleConv" block: keeps 32 channels, H,W unchanged.
 x = nn.Conv2d(32, 32, 3, padding=1)(x)
+# Batch, Group, Layerm, RMS, Instance
 x = nn.BatchNorm2d(32)(x)
 # Add the timestep *after* the last ReLU, so the activation cannot squash it.
 # Linear(256 -> 32) projects temb to 32 channels; [:, :, None, None] makes it
 # [B,32,1,1] so the same 32 numbers are broadcast over every pixel.
+# Leaky Relu, GelU, SilU, Tanh
 x = F.relu(x) + nn.Linear(256, 32)(e)[:, :, None, None]                          # +t
 # Keep the full-resolution result: the decoder concatenates it later. Without
 # skips, detail lost at 4x4 could never come back.
 s1 = x                                                                           # 32x32x32 skip
 # 2x2 max pool: 32->16, no weights, widens the receptive field by 2.
+# modern architectures don't necessarily use a pooling layer whenever they need to downsample. Many replace pooling with strided convolutions. ResNet, DenseNet
 x = F.max_pool2d(x, 2)
 
 # Level 2: channels double to 64 because H,W just halved (keeps cost per level flat).
