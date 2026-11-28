@@ -135,6 +135,90 @@ inheriting Wan's priors, move toward mixed discrete/continuous state, and build 
 hierarchical state. PAN 2 is that list, mostly shipped; only multi-resolution action
 representations remain open.
 
+## Training and sampling
+
+The same shape as a DDPM outline. Hyperparameters are from the released
+`config/sft_29B_720p.yaml`; the sampler mirrors `generate()` in `pan2.py`.
+
+```python
+# PAN 2:
+# 1. NOISE SCHEDULE (rectified flow / flow matching)
+#     sigma        = noise level, 1 -> 0
+#     shift(s)     = 9 * s / (1 + 8 * s)      # concentrate steps near high noise
+#     x_sigma      = (1 - sigma) * x0 + sigma * eps
+#     v            = eps - x0                 # velocity target
+#
+# 2. SETUP
+#     VAE          = Wan 2.2 VAE (48 channels, 16x spatial, 4x temporal)
+#     text_encoder = frozen Qwen3.5-9B (last 2 layers + final norm removed)
+#     planner      = external LLM, writes structured world-state captions
+#     patch        = (1, 2, 2)
+#     in_channels  = 97  = 48 noisy + 48 clean + 1 mask
+#     out_channels = 48
+#
+# 3. TRAINING:
+#     a. Load a video chunk and its precomputed caption.
+#     b. Encode the video:
+#        x0 = (VAE.encode(video) - mean) / std   # [48, T, H/16, W/16]
+#     c. Encode the caption span (frozen):
+#        text_states, text_mask = Qwen(caption)  # <= 1536 tokens
+#     d. Build the conditioning channels:
+#        cond = 0, cond_mask = 0                 # text-to-video
+#        with probability 0.3:
+#            cond[:, :, :1] = x0[:, :, :1]       # image-to-video
+#            cond_mask[:, :, :1] = 1
+#     e. With probability 0.05, drop the caption (CFG training).
+#     f. Sample sigma and shift it:
+#        sigma ~ flow_schedule()                 # see diffusion: in the config
+#        sigma = shift(sigma)
+#     g. Sample Gaussian noise:
+#        eps ~ N(0, I)
+#     h. Build the noisy latent:
+#        x_sigma = (1 - sigma) * x0 + sigma * eps
+#     i. Predict the velocity:
+#        v_pred = PAN2(concat(x_sigma, cond, cond_mask),
+#                      sigma * 1000, text_states, text_mask)
+#     j. Flow-matching loss:
+#        L = MSE(v_pred, eps - x0)
+#     k. Update (Muon, lr 2e-5, grad clip 1.0):
+#        optimizer.step()
+#
+# 4. SAMPLING:
+#     a. Encode the negative and positive prompts:
+#        text, text_mask = Qwen([negative, prompt])
+#     b. Start from Gaussian noise:
+#        x ~ N(0, I)                             # [1, 48, T, H/16, W/16]
+#     c. Build the conditioning channels (zero for text-to-video):
+#        cond = 0, cond_mask = 0
+#        if reference image:
+#            cond[:, :, :1] = reference
+#            cond_mask[:, :, :1] = 1
+#     d. Build the shifted sigma grid (1 -> 0, 50 steps):
+#        sigmas = shift(linspace(1, 0, 51))
+#     e. For i = 0 to 49:
+#        i.   Duplicate the batch for CFG:
+#             x_in = concat(x, x)
+#        ii.  Predict velocity:
+#             v = PAN2(concat(x_in, cond, cond_mask),
+#                      sigmas[i] * 1000, text, text_mask)
+#        iii. Combine:
+#             v = v_neg + 2.5 * (v_pos - v_neg)
+#        iv.  Euler step:
+#             x = x + v * (sigmas[i+1] - sigmas[i])
+#     f. Denormalize and decode:
+#        video = VAE.decode(x * std + mean)
+#     g. Return video in [0, 1].
+```
+
+Three details the outline hides:
+
+- **Packing.** Training packs several samples into one sequence and uses varlen
+  attention with `cp_size: 4` context parallelism; the loop above shows one sample.
+- **The planner is external.** Captions are written offline by an LLM and stored in the
+  dataset. The released checkpoint is only the diffusion backbone.
+- **Image-conditioned sampling.** When a reference image is given, the first latent frame
+  keeps the positive CFG prediction (`v_pos`) instead of the guided one.
+
 ## Usage
 
 ```python
@@ -165,6 +249,7 @@ and the encoder is bf16 (about 18 GB), so a multi-GPU or offloaded setup is requ
 - The packed training path (varlen attention, context parallelism, Muon), STG, timestep
   schedules, guardrails, and the data pipeline are intentionally omitted.
 - The VAE decode helper is only in `pan2.py`; `pan2_100.py` returns normalized latents.
-- No training loop or loss is included. The official
+- No training loop or loss is implemented; the pseudocode above documents the official
+  objective. The official
   [pan_transformer.py](https://github.com/ifm-ai/PAN2/blob/main/pan/models/transformers/pan_transformer.py)
   documents the packed objective and the training-only kernels.

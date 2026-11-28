@@ -227,10 +227,9 @@ The run <i>without</i> LB reaches CE <b>{{NOAUX_CE}}</b> and a maximum share of
   it is a mechanism check, not a scaling law.</figcaption>
 </figure>
 
-<p>The load-balancing loss is cheap insurance: it adds a small gradient that pushes
-assignment fractions and mean probabilities toward uniform, and it costs little
-cross-entropy at this scale. The z-loss is separate — it controls the absolute size of
-the router logits, not which experts win.</p>
+<p>{{ABLATION_TAKEAWAY}} The load-balancing loss adds a small gradient that pushes
+assignment fractions and mean probabilities toward uniform; the z-loss is separate —
+it controls the absolute size of the router logits, not which experts win.</p>
 
 <h2><span class="num">5</span>Parameter budget</h2>
 <p>Only <b>{{ACTIVE_PCT}}</b> of parameters run per token. The expert bank is
@@ -256,8 +255,8 @@ single token.</p>
 </div>
 <p>The slider recomputes active parameters as <code>total − expert bank + (k/{{E}}) ×
 expert bank</code>. It is the same arithmetic behind the {{ACTIVE_PCT}} figure above.
-At k=1 the model activates about {{ACTIVE_EXPERTS}} expert parameters fewer than at
-k={{K}}; at k={{E}} every expert runs and the model is dense.</p>
+At k=1 only one eighth of the expert bank runs; at k={{E}} every expert runs and the
+model is dense.</p>
 
 {{COMPARE_TABLE}}
 
@@ -346,9 +345,7 @@ every figure as base64, so it opens on its own.</p>
   ({{ACTIVE_PCT}}), and I trained it for {{N_STEPS}} steps on {{DEVICE_LABEL}}.</p>
   <p>The router stays balanced: the busiest expert gets {{MAX_SHARE}} of assignments
   ({{MAX_RATIO}}× uniform), and per-token routing entropy is {{ENTROPY_FINAL}} of the
-  maximum. A same-seed ablation without the load-balancing term reaches
-  {{NOAUX_MAX_SHARE}} ({{NOAUX_RATIO}}× uniform), which is what the auxiliary loss is
-  for.</p>
+  maximum. {{ABLATION_INTERVIEW}}</p>
   <p>I verified the implementation with nine unit checks, including hand-recomputed
   load-balancing and z-loss values, a causal-mask test, and a top-k no-renormalization
   check. The final cross-entropy is {{CE_FINAL}}, but the corpus is repeated, so I

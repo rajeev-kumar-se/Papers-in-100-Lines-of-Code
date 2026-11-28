@@ -17,6 +17,67 @@
 # This file mirrors the released dense inference path. The packed training path
 # (varlen attention, context parallelism, Muon) is intentionally omitted; dense
 # masked SDPA replaces FlashAttention-4, with the same math.
+#
+# Training and sampling, in the same shape as a DDPM outline:
+#
+# 1. NOISE SCHEDULE (rectified flow / flow matching)
+#     sigma        = noise level, 1 -> 0
+#     shift(s)     = 9 * s / (1 + 8 * s)      # concentrate steps near high noise
+#     x_sigma      = (1 - sigma) * x0 + sigma * eps
+#     v            = eps - x0                 # velocity target
+#
+# 2. TRAINING:
+#     a. Load a video chunk and its precomputed caption.
+#     b. Encode the video:
+#        x0 = (VAE.encode(video) - mean) / std   # [48, T, H/16, W/16]
+#     c. Encode the caption span (frozen Qwen3.5-9B):
+#        text_states, text_mask = Qwen(caption)  # <= 1536 tokens
+#     d. Build the conditioning channels:
+#        cond = 0, cond_mask = 0                 # text-to-video
+#        with probability 0.3:
+#            cond[:, :, :1] = x0[:, :, :1]       # image-to-video
+#            cond_mask[:, :, :1] = 1
+#     e. With probability 0.05, drop the caption (CFG training).
+#     f. Sample sigma and shift it:
+#        sigma ~ flow_schedule()
+#        sigma = shift(sigma)
+#     g. Sample Gaussian noise:
+#        eps ~ N(0, I)
+#     h. Build the noisy latent:
+#        x_sigma = (1 - sigma) * x0 + sigma * eps
+#     i. Predict the velocity:
+#        v_pred = PAN2(concat(x_sigma, cond, cond_mask),
+#                      sigma * 1000, text_states, text_mask)
+#     j. Flow-matching loss:
+#        L = MSE(v_pred, eps - x0)
+#     k. Update (Muon, lr 2e-5, grad clip 1.0):
+#        optimizer.step()
+#
+# 3. SAMPLING:
+#     a. Encode the negative and positive prompts:
+#        text, text_mask = Qwen([negative, prompt])
+#     b. Start from Gaussian noise:
+#        x ~ N(0, I)                             # [1, 48, T, H/16, W/16]
+#     c. Build the conditioning channels (zero for text-to-video):
+#        cond = 0, cond_mask = 0
+#        if reference image:
+#            cond[:, :, :1] = reference
+#            cond_mask[:, :, :1] = 1
+#     d. Build the shifted sigma grid (1 -> 0, 50 steps):
+#        sigmas = shift(linspace(1, 0, 51))
+#     e. For i = 0 to 49:
+#        i.   Duplicate the batch for CFG:
+#             x_in = concat(x, x)
+#        ii.  Predict velocity:
+#             v = PAN2(concat(x_in, cond, cond_mask),
+#                      sigmas[i] * 1000, text, text_mask)
+#        iii. Combine:
+#             v = v_neg + 2.5 * (v_pos - v_neg)
+#        iv.  Euler step:
+#             x = x + v * (sigmas[i+1] - sigmas[i])
+#     f. Denormalize and decode:
+#        video = VAE.decode(x * std + mean)
+#     g. Return video in [0, 1].
 import math
 
 import torch
