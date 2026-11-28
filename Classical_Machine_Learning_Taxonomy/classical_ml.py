@@ -1479,7 +1479,7 @@ class TSNE:
         target = math.log(min(self.perplexity, max(2, n - 1)))
         for i in range(n):
             Di = D[i].clone()
-            Di[i] = float("inf")
+            Di[i] = 0.0
             lo, hi, beta = 0.0, 1e9, 1.0
             for _ in range(50):
                 p = torch.exp(-Di * beta)
