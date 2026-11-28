@@ -87,7 +87,7 @@ class Expert(nn.Module):
 # MoE: router (gate) produces logits over experts; keep top-k per token;
 # run only those experts and combine with normalized router weights.
 class MoE(nn.Module):
-    def __init__(self, dim, h, E=4, k=2):
+    def __init__(self, dim, h, E=8, k=2):
         super().__init__()
         self.E, self.k = E, k  # num experts, top-k
         self.experts = nn.ModuleList([Expert(dim, h) for _ in range(E)])  # expert FFNs
@@ -102,7 +102,7 @@ class MoE(nn.Module):
             m = (i == e)
             if not m.any(): continue
             ti, sl = m.nonzero(as_tuple=True)  # token & slot idx
-            out[ti] += w[ti, sl].unsqueeze(-1) * self.experts[e](xf[ti])  # run expert
+            out = out.index_add(0, ti, w[ti, sl].unsqueeze(-1) * self.experts[e](xf[ti]))  # run expert
         return out.view(b, t, d)  # reshape
 
 
@@ -123,7 +123,7 @@ class Block(nn.Module):
 # ---------- Mixtral Model ----------
 # Full model: embedding + stacked blocks + final norm + LM head.
 class Mixtral(nn.Module):
-    def __init__(self, vocab, dim=64, L=2, nh=4, nkv=2, h=128, E=4, k=2):
+    def __init__(self, vocab, dim=64, L=2, nh=4, nkv=2, h=128, E=8, k=2):
         super().__init__()
         self.tok = nn.Embedding(vocab, dim)
         self.blocks = nn.ModuleList([Block(dim, nh, nkv, h, E, k) for _ in range(L)])

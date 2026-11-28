@@ -38,7 +38,7 @@ class Expert(nn.Module):
     def forward(self, x):
         return self.b(F.silu(self.a(x)) * self.c(x))
 class MoE(nn.Module):
-    def __init__(self, dim, h, E=4, k=2):
+    def __init__(self, dim, h, E=8, k=2):
         super().__init__()
         self.E, self.k = E, k
         self.experts = nn.ModuleList([Expert(dim, h) for _ in range(E)])
@@ -52,7 +52,7 @@ class MoE(nn.Module):
             m = (i == e)
             if not m.any(): continue
             ti, sl = m.nonzero(as_tuple=True)
-            out[ti] += w[ti, sl].unsqueeze(-1) * self.experts[e](xf[ti])
+            out = out.index_add(0, ti, w[ti, sl].unsqueeze(-1) * self.experts[e](xf[ti]))
         return out.view(b, t, d)
 class Block(nn.Module):
     def __init__(self, dim, nh, nkv, h, E, k):
@@ -64,7 +64,7 @@ class Block(nn.Module):
         x = x + self.m(self.n2(x))
         return x
 class Mixtral(nn.Module):
-    def __init__(self, vocab, dim=64, L=2, nh=4, nkv=2, h=128, E=4, k=2):
+    def __init__(self, vocab, dim=64, L=2, nh=4, nkv=2, h=128, E=8, k=2):
         super().__init__()
         self.tok = nn.Embedding(vocab, dim)
         self.blocks = nn.ModuleList([Block(dim, nh, nkv, h, E, k) for _ in range(L)])
