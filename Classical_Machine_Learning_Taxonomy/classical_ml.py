@@ -1,5 +1,7 @@
 """
 Classical machine learning, from scratch, in one file.
+https://www.alphaxiv.org/pdf/2408.01747
+https://www.alphaxiv.org/pdf/2310.11470
 
 Every algorithm in the taxonomy of "Classical Machine Learning: Seventy Years of
 Algorithmic Learning Evolution" (arXiv:2408.01747), implemented with only Python
@@ -1616,7 +1618,7 @@ class UMAP:
     """Simplified UMAP: build a fuzzy k-NN graph, then optimize a low-dimensional
     layout with attraction along graph edges and repulsion everywhere else."""
 
-    def __init__(self, n_components=2, n_neighbors=10, n_iter=300, lr=0.1, seed=0):
+    def __init__(self, n_components=2, n_neighbors=10, n_iter=500, lr=0.1, seed=0):
         self.n_components, self.n_neighbors = n_components, n_neighbors
         self.n_iter, self.lr, self.seed = n_iter, lr, seed
 

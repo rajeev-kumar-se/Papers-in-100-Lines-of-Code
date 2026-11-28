@@ -141,7 +141,7 @@ def test_embeddings():
     X = torch.cat([c + 0.3 * torch.randn(30, 2) for c in centers])
     y = torch.arange(3).repeat_interleave(30)
     for model in [ml.TSNE(2, perplexity=15, n_iter=400),
-                  ml.UMAP(2, n_neighbors=10, n_iter=250)]:
+                  ml.UMAP(2, n_neighbors=10, n_iter=500)]:
         labels = ml.KMeans(3).fit_predict(model.fit_transform(X))
         assert purity(labels, y) > 0.8, type(model).__name__
 
