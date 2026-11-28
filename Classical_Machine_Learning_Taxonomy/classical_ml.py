@@ -1270,8 +1270,12 @@ class AffinityPropagation:
             if (R + A - (R_new + A_new)).abs().max() < self.tol:
                 break
         E = R + A
-        self.labels_ = E.argmax(1)
-        self.cluster_centers_ = X[torch.unique(self.labels_)]
+        exemplars = torch.unique(E.argmax(1))
+        # E.argmax gives exemplar row indices; remap them to 0..k-1 so
+        # labels_ and predict() speak the same cluster ids.
+        remap = {int(e): i for i, e in enumerate(exemplars)}
+        self.labels_ = torch.tensor([remap[int(v)] for v in E.argmax(1)])
+        self.cluster_centers_ = X[exemplars]
         return self
 
     def predict(self, X):
