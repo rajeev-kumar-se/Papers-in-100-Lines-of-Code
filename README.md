@@ -1,4 +1,4 @@
-![my badge](https://badgen.net/badge/Papers%20implemented/73)
+![my badge](https://badgen.net/badge/Papers%20implemented/74)
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](https://github.com/MaximeVandegar/Papers-in-100-Lines-of-Code/blob/master/README.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
@@ -372,3 +372,8 @@ Implementation of papers in 100 lines of code.
 - PAN 2: A General-Purpose World Model [[code]](https://github.com/ifm-ai/PAN2) [[model]](https://huggingface.co/IFM/PAN2)
 - *PAN Team, Institute of Foundation Models, MBZUAI*
 - `2026-11-05`
+
+##### [Classical Machine Learning: Seventy Years of Algorithmic Learning Evolution]
+- Classical Machine Learning: Seventy Years of Algorithmic Learning Evolution [[arXiv]](https://arxiv.org/abs/2408.01747)
+- *Absalom E. Ezugwu, Yuh-Shan Ho, Ojonukpe S. Egwuche, Olufisayo S. Ekundayo, Annette Van Der Merwe, Apu K. Saha, Jayanta Pal*
+- `2024-08-03`

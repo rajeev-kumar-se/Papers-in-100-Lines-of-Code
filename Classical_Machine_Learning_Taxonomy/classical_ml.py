@@ -1639,6 +1639,8 @@ class UMAP:
                 else:
                     lo = sigma
                 sigma = (lo + hi) / 2
+            p = torch.exp(-(D[i] - rho[i]).clamp_min(0) / sigma)
+            p[i] = 0
             P[i] = p / p.sum().clamp_min(1e-12) * target
         return P + P.T - P * P.T
 
@@ -1653,8 +1655,8 @@ class UMAP:
             diff = Y[:, None, :] - Y[None, :, :]
             d2 = diff.pow(2).sum(-1)
             q = (1 + a * d2.pow(b)).reciprocal()
-            attr = -2 * a * b * d2.clamp_min(1e-12).pow(b - 1) * q * P
-            rep = 2 * b * ((0.001 + d2) * (1 + a * d2.pow(b))).reciprocal() * (1 - P)
+            attr = 2 * a * b * d2.clamp_min(1e-12).pow(b - 1) * q * P
+            rep = -2 * b * ((0.001 + d2) * (1 + a * d2.pow(b))).reciprocal() * (1 - P)
             grad = ((attr + rep).unsqueeze(-1) * diff).sum(1)
             grad = torch.nan_to_num(grad, nan=0.0, posinf=0.0, neginf=0.0)
             Y = Y - self.lr * grad.clamp(-4, 4)
