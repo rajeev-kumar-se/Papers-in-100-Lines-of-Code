@@ -3,6 +3,7 @@
 # Link: https://arxiv.org/html/2605.20670
 # https://www.youtube.com/watch?v=gefa1ke2MgU
 # https://www.youtube.com/watch?v=lhXH5QtciDs
+# https://www.youtube.com/watch?v=Z_ikDlimN6A
 # 1. Model:
 #     a. Token embedding + RoPE.
 #     b. One shared transformer block (sliding-window attention + SwiGLU FFN).
