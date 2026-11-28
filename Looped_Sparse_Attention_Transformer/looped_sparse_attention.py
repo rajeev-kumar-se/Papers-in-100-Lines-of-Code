@@ -1,7 +1,8 @@
 # Looped Sparse-Attention Transformer (LT2-sparse style):
 # Idea from "LT2: Linear-Time Looped Transformers" (Deng et al., 2026)
 # Link: https://arxiv.org/html/2605.20670
-#
+# https://www.youtube.com/watch?v=gefa1ke2MgU
+# https://www.youtube.com/watch?v=lhXH5QtciDs
 # 1. Model:
 #     a. Token embedding + RoPE.
 #     b. One shared transformer block (sliding-window attention + SwiGLU FFN).
