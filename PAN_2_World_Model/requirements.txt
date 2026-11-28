@@ -1,0 +1,4 @@
+torch>=2.12
+transformers>=5.13
+diffusers>=0.38
+accelerate>=1.13
