@@ -9,6 +9,8 @@ inference path.
 - Official code: [ifm-ai/PAN2](https://github.com/ifm-ai/PAN2)
 - GLP paper: [Critique of World Models](https://arxiv.org/abs/2507.05169)
 - Diffusers pipeline: [PAN2](https://huggingface.co/docs/diffusers/main/en/api/pipelines/pan2)
+- PAN 2 blog: [PAN 2 — Technical Blog](https://ifm.ai/blog/pan2/)
+- PAN 1 paper: [PAN: A World Model for General, Actionable, and Long-Horizon World Simulation](https://arxiv.org/abs/2511.09057)
 
 *PAN Team, Institute of Foundation Models, MBZUAI* — `2026-11-05`
 
@@ -56,6 +58,82 @@ empty negative prompt, and unit Gaussian noise drawn on the CPU. The state stays
 model runs under bf16 autocast. For image-to-video, the image-aligned latent frame keeps
 the positive prediction without guidance. Defaults are 704×1248 at 24 fps, 241 frames
 (about 10 s); the model supports up to 481 frames (20 s).
+
+## PAN 1 → PAN 2
+
+"PAN 1" is the 2025 paper
+[PAN: A World Model for General, Actionable, and Long-Horizon World Simulation](https://arxiv.org/abs/2511.09057).
+Both models implement the same Generative Latent Prediction (GLP) skeleton: an encoder `h`,
+a predictive backbone `f`, and a decoder `g`, trained by reconstruction in observation
+space. PAN 2 does not change that contract. It changes *what the state is* and *what
+renders it*.
+
+In one sentence: PAN 1 compressed the entire next world state into 256 continuous tokens
+from a 7B VLM; PAN 2 splits the state into structured text (what happens) plus video latents
+(what it looks like), and renders it with a 29B MMDiT trained from scratch instead of a
+fine-tuned Wan 2.1.
+
+| Component | PAN 1 (2025) | PAN 2 (2026) |
+| --- | --- | --- |
+| State | 256 continuous query tokens from the VLM | Structured text (events, timed actions, camera) + video latents |
+| Backbone | Qwen2.5-VL-7B LM, autoregressive over chat turns | Conceptual LLM (external, swappable) + 29.2B perceptual MMDiT |
+| Renderer | Wan2.1-T2V-14B, fine-tuned | 29.2B MMDiT, trained from scratch |
+| VAE | Wan 2.1 VAE | Wan 2.2 VAE (48 ch, 16× spatial, 4× temporal) |
+| Conditioning | New cross-attention stream per block + Causal Swin-DPM window | Channel concat: 48 noisy + 48 clean + 1 mask = 97 in, 48 out |
+| Text path | umT5 for actions; the VLM's own text | Frozen Qwen3.5-9B, last 2 layers and norm stripped, + 4-block caption refiner |
+| Position | 2D RoPE (ViT encoder) | 3D RoPE `(16, 56, 56)`, θ = 256, temporal ×16/24 |
+| Horizon | Chunk-by-chunk autoregressive rollout | Up to 20 s (481 frames) in one rollout |
+| Data | 8M video–text pairs (~4,500 h) | Hundreds of millions of videos |
+| Release | Paper + WR-Arena benchmark | Apache 2.0 weights, training and inference code |
+
+### The changes that matter
+
+1. **Mixed discrete/continuous state.** PAN 1 forced objects, timing, camera, and appearance
+   through one 256-token bottleneck. PAN 2 makes subjects, event timing, and camera motion
+   explicit text, and leaves geometry and appearance to the latent. This is the "mixed
+   continuous/discrete" representation the GLP essay calls for. IFM's ablation shows the
+   conceptual LLM is doing real work: single-action accuracy falls 84.6 → 45.1 and full-plan
+   completion 34.0% → 0% without it; format-only rewriting gets 78.2 / 27.8.
+
+2. **Split backbone.** PAN 1 used one model for encoder and dynamics. PAN 2 separates
+   conceptual reasoning (an LLM writes the next state) from perceptual reasoning (the MMDiT
+   renders it). The LLM is swappable — Claude, GPT, Kimi, and Qwen were all tested — and the
+   renderer scales independently.
+
+3. **Renderer trained from scratch.** PAN 1 adapted Wan2.1-14B and inherited its visual
+   priors; its own limitations section notes the result can be "visually plausible but
+   causally incorrect." PAN 2 trains 29.2B from scratch on annotated video and drops
+   gameplay, animation, and simulation footage after early training.
+
+4. **Channel-concat conditioning.** PAN 1 injected the state through a new zero-initialized
+   cross-attention stream and used Causal Swin-DPM's sliding window for the previous
+   observation. PAN 2 concatenates clean latents and a mask onto the noisy latents
+   (97 → 48 channels), so text-to-video and image-to-video share one model and the
+   conditioning length is set by the mask.
+
+### What did not change
+
+- The GLP contract: `encoder → backbone → decoder`, supervised by reconstruction in
+  observation space. The PAN 2 blog repeats the same decomposition.
+- The language-level action interface — still text plus duration, no motor commands.
+- No action output. PAN 2 is still a renderer, not a world-action model: it simulates, and
+  a separate planner decides.
+
+### Caveats
+
+- There is no PAN 2 paper yet, only a blog, a model card, and code. The diff above is
+  reconstructed from the PAN 1 paper and the PAN 2 release; IFM has not published a
+  PAN 1 → PAN 2 ablation.
+- Causal Swin-DPM is not visible in the released inference path, and the PAN 2 blog does not
+  mention it. It may live in the omitted packed training path, or have been replaced by the
+  channel-concat conditioning. This is unresolved.
+- The benchmark numbers are not comparable: PAN 1's 56.1% step-wise score is on WR-Arena,
+  while PAN 2's 75.1% / 34.0% is on IFM's newer multi-step test.
+
+PAN 1's limitations section lists its own future work: train from scratch instead of
+inheriting Wan's priors, move toward mixed discrete/continuous state, and build a richer
+hierarchical state. PAN 2 is that list, mostly shipped; only multi-resolution action
+representations remain open.
 
 ## Usage
 

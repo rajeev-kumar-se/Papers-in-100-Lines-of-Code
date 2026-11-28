@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OLMoE on a tiny corpus — results</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#fbfbfd; --card:#ffffff; --ink:#14161b; --muted:#5b6472;
+  --line:#e4e7ee; --accent:#1f5eff; --accent-soft:#eef2ff;
+  --stripe:#fafbff; --chip:#f0f2f7; --btn:#f5f6fa; --axis:#c9cedb; --grid:#eceef4;
+  --s1:#1f77b4; --s2:#ff7f0e; --s3:#2ca02c; --s4:#d62728;
+  --moefill:#fff7ed; --moeline:#e8a15c;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0e1116; --card:#161a21; --ink:#e8ecf4; --muted:#9ba6b4;
+    --line:#2a303a; --accent:#7aa7ff; --accent-soft:#1b2230;
+    --stripe:#1b2028; --chip:#232a34; --btn:#232a34; --axis:#4a5361; --grid:#262c36;
+    --s1:#68a9e0; --s2:#ffa451; --s3:#5ecf7a; --s4:#ff8181;
+    --moefill:#2a1c0f; --moeline:#c98a4b;
+  }
+  pre{background:#0a0d12;color:#dfe6f2}
+  .card{box-shadow:none}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased}
+main{max-width:960px;margin:0 auto;padding:52px 24px 80px}
+h1{font-size:2.15rem;line-height:1.15;letter-spacing:-.022em;margin:0 0 10px}
+.lede{font-size:1.06rem;color:var(--muted);margin:0 0 8px;max-width:72ch}
+.meta{font-size:.82rem;color:var(--muted);margin:0 0 30px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:12px;margin:30px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;
+  padding:15px 17px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.card .k{font-size:.7rem;text-transform:uppercase;letter-spacing:.085em;color:var(--muted)}
+.card .v{font-size:1.42rem;font-weight:650;letter-spacing:-.02em;margin-top:3px;
+  font-variant-numeric:tabular-nums}
+.card .s{font-size:.78rem;color:var(--muted);margin-top:2px}
+h2{font-size:1.26rem;letter-spacing:-.012em;margin:46px 0 12px}
+h2 .num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:9px}
+p{margin:0 0 14px}
+table{width:100%;border-collapse:collapse;margin:16px 0 20px;font-size:.93rem;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{padding:10px 13px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--accent-soft);font-weight:600;font-size:.84rem}
+tr:last-child td{border-bottom:none}
+tbody tr:nth-child(even) td{background:var(--stripe)}
+code{background:var(--chip);padding:.12em .38em;border-radius:5px;font-size:.87em;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+pre{background:#12151c;color:#e8ecf4;padding:18px 20px;border-radius:12px;overflow:auto;
+  font-size:.85rem;line-height:1.6;margin:16px 0 18px}
+pre code{background:none;padding:0;color:inherit;font-size:inherit}
+figure{margin:22px 0 26px}
+figure img{width:100%;height:auto;display:block;border:1px solid var(--line);
+  border-radius:12px;background:var(--card)}
+figcaption{margin-top:9px;font-size:.85rem;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:760px){
+  .grid2{grid-template-columns:1fr}
+  main{padding:32px 16px 60px}
+  .samples{grid-template-columns:1fr}
+}
+blockquote{margin:24px 0;padding:18px 22px;background:var(--accent-soft);
+  border-left:4px solid var(--accent);border-radius:0 12px 12px 0}
+blockquote p{margin:0 0 10px}
+blockquote p:last-child{margin:0}
+ul,ol{margin:0 0 16px;padding-left:1.35em}
+li{margin:6px 0}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.foot{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);
+  font-size:.8rem;color:var(--muted)}
+.arch{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.arch svg{width:100%;height:auto;display:block}
+.samples{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0 24px}
+.sample-card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+  overflow:hidden}
+.sample-head{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;
+  color:var(--muted);padding:8px 13px;border-bottom:1px solid var(--line);
+  background:var(--stripe)}
+.sample-card pre{margin:0;border-radius:0;background:transparent;color:var(--ink);
+  white-space:pre-wrap;word-break:break-word;font-size:.8rem;line-height:1.55;
+  padding:12px 14px}
+.ok{color:var(--s3);font-weight:700}
+.bad{color:var(--s4);font-weight:700}
+.k-slider{background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:14px 18px;margin:18px 0}
+.k-slider .row{display:flex;justify-content:space-between;align-items:baseline;
+  gap:12px;font-size:.86rem;color:var(--muted)}
+.k-slider output{font-variant-numeric:tabular-nums;font-weight:650;color:var(--ink)}
+.k-slider input{width:100%;margin:6px 0 4px;height:22px;accent-color:var(--accent)}
+.k-read{font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.k-read b{color:var(--ink)}
+@media print{
+  :root{--bg:#fff;--card:#fff;--ink:#14161b;--muted:#5b6472;--line:#e4e7ee;
+    --accent:#1f5eff;--accent-soft:#eef2ff;--stripe:#fff;--chip:#f0f2f7;--grid:#eceef4;
+    --axis:#c9cedb;--s1:#1f77b4;--s2:#ff7f0e;--s3:#2ca02c;--s4:#d62728;
+    --moefill:#fff7ed;--moeline:#e8a15c}
+  body{background:#fff}
+  main{max-width:none;padding:0}
+  .card{box-shadow:none}
+  figure{break-inside:avoid}
+  .k-slider{display:none}
+  h2{break-after:avoid}
+}
+</style>
+</head>
+<body>
+<main>
+
+<h1>OLMoE on a tiny corpus — results</h1>
+<p class="lede">{{LEDE}}</p>
+<p class="meta">{{META}}</p>
+
+<div class="cards">{{CARDS}}</div>
+
+<h2><span class="num">1</span>What was trained</h2>
+{{SEC1_TABLE}}
+
+<figure id="arch">
+<div class="arch">{{ARCH_SVG}}</div>
+<figcaption><b>The model, and one block expanded.</b> Two decoder blocks, each with
+pre-norm causal attention (RoPE + QK-Norm) and a dropless sparse MoE feed-forward.
+The router is one linear layer from 64 dimensions to 64 experts; the top-8
+probabilities are used as weights without renormalization. Every token gets exactly
+eight experts, and every expert is a small SwiGLU FFN. The two auxiliary losses come
+from the router: load balancing (0.01) and router z-loss (0.001).</figcaption>
+</figure>
+
+<figure id="expert-grid">
+<div class="arch">{{EXPERT_GRID_SVG}}</div>
+<figcaption><b>One real token, all 64 experts.</b> Cell shade is the router
+probability; orange outlines are the eight selected experts, numbered by rank. The
+selection is sparse, but the distribution is not a one-hot: the top-8 mass is the
+sum of the outlined cells, and the rest of the probability mass is discarded. This is
+the mechanism OLMoE scales to 64 experts per layer.</figcaption>
+</figure>
+
+<p>OLMoE's bet is <b>fine-grained experts</b>: many small FFNs, of which a few run per
+token, instead of a few large ones. The router is a single linear layer, the top-k
+weights are used as-is, and <b>dropless</b> token-choice routing means no token is
+dropped and there is no capacity factor. QK-Norm applies RMSNorm to the full query and
+key projections before splitting heads, which keeps attention logits from growing
+during training. The model is deliberately small — 2 blocks, 64 dimensions, 32-wide
+experts — but the routing and loss structure is the paper's.</p>
+
+<h2><span class="num">2</span>Training</h2>
+<p>Cross-entropy falls from <b>{{CE_START}}</b> to <b>{{CE_FINAL}}</b>
+({{CE_RATIO}}×). The load-balancing loss stays near 1.0 — the value a perfectly
+uniform router would produce — and the router z-loss falls to <b>{{Z_FINAL}}</b> as
+the logits shrink. The corpus is five sentences repeated {{CORPUS_REPEATS}} times, so
+this is <b>memorization, not generalization</b>; the routing curves are the
+interesting part.</p>
+
+<figure id="g01">
+  <img src="{{G01}}" alt="Training curves: cross-entropy, total loss, load-balancing loss, router z-loss">
+  <figcaption>Faint line = raw value every 5 steps; solid line = exponential moving
+  average. The load-balancing loss is near its uniform value of 1.0 for the whole run;
+  the z-loss falls as the router becomes less confident in absolute logit scale.</figcaption>
+</figure>
+
+{{MILESTONE_TABLE}}
+
+<p>The fixed eval batch is 8 batches of 16 × 64 tokens from the same corpus. It is
+fixed so the curve is comparable across steps, not held out — with a repeated corpus,
+there is no clean held-out split.</p>
+
+<h2><span class="num">3</span>Routing</h2>
+<p>Uniform expert share is {{E}} experts each receiving 1/{{E}} = 1.56% of the
+assignments. At the final checkpoint the largest expert gets <b>{{MAX_SHARE}}</b>
+(<b>{{MAX_RATIO}}× uniform</b>); {{DEAD_FINAL}} experts fall below a quarter of
+uniform share. Mean per-token normalized routing entropy is <b>{{ENTROPY_FINAL}}</b>
+on a 0–1 scale (1.0 = uniform over all {{E}} experts; 0.5 = uniform over the chosen
+{{K}}), and the mean top-{{K}} probability mass is <b>{{TOP8_FINAL}}</b>
+(0.125 would be uniform over all {{E}} experts; 1.0 would put all mass on the chosen
+{{K}}).</p>
+
+<figure id="g02">
+  <img src="{{G02}}" alt="Expert utilization per layer">
+  <figcaption>Share of top-8 assignments per expert. The dashed line is uniform
+  (1.56%); orange marks the busiest expert in each layer. The router is not collapsed
+  onto a handful of experts.</figcaption>
+</figure>
+
+<figure id="g03">
+  <img src="{{G03}}" alt="Routing entropy and top-8 mass histograms">
+  <figcaption>Left: per-token routing entropy, normalized by ln(64). Right: total
+  probability mass on the chosen eight. Both layers overlap heavily, so the two
+  routers learned similar distributions despite independent weights.</figcaption>
+</figure>
+
+<figure id="g04">
+  <img src="{{G04}}" alt="Token by expert routing heatmap">
+  <figcaption>32 consecutive tokens × 64 experts. Rows are characters from the
+  corpus; columns are experts; shade is router probability; orange rings mark the
+  selected top-8. Different tokens use different expert sets, which is the point of a
+  token-choice router.</figcaption>
+</figure>
+
+{{ROUTING_TABLE}}
+
+<p>CV is the coefficient of variation of the 64 expert shares (standard deviation
+divided by mean). It is 0 for a perfectly uniform router and grows as load
+concentrates. The load-balancing loss is the quantity the optimizer actually sees:
+<code>E · Σ f_i · P_i</code>, where <code>f_i</code> is the assignment fraction and
+<code>P_i</code> the mean router probability for expert <code>i</code>.</p>
+
+<h2><span class="num">4</span>Does the load-balancing loss matter?</h2>
+<p>I trained the same model, with the same seed and the same batches, for
+{{ABLATION_STEPS}} steps with and without the 0.01 load-balancing term. At step
+{{ABLATION_STEPS}}, the run <i>with</i> LB reaches eval CE <b>{{MAIN750_CE}}</b> and a
+maximum expert share of <b>{{MAIN750_MAX_SHARE}}</b> ({{MAIN750_RATIO}}× uniform).
+The run <i>without</i> LB reaches CE <b>{{NOAUX_CE}}</b> and a maximum share of
+<b>{{NOAUX_MAX_SHARE}}</b> ({{NOAUX_RATIO}}× uniform), with
+<b>{{NOAUX_DEAD}}</b> dead experts versus {{MAIN750_DEAD}}.</p>
+
+{{ABLATION_TABLE}}
+
+<figure id="g05">
+  <img src="{{G05}}" alt="Expert utilization with and without the load-balancing loss">
+  <figcaption>Blue = with the 0.01 LB loss; orange = without it. Both runs keep the
+  router z-loss. The comparison isolates the balancing term at a fixed step and seed;
+  it is a mechanism check, not a scaling law.</figcaption>
+</figure>
+
+<p>The load-balancing loss is cheap insurance: it adds a small gradient that pushes
+assignment fractions and mean probabilities toward uniform, and it costs little
+cross-entropy at this scale. The z-loss is separate — it controls the absolute size of
+the router logits, not which experts win.</p>
+
+<h2><span class="num">5</span>Parameter budget</h2>
+<p>Only <b>{{ACTIVE_PCT}}</b> of parameters run per token. The expert bank is
+<b>{{EXPERT_SHARE}}</b> of total parameters; at top-{{K}} one eighth of it runs. This is
+the OLMoE trade: memory for {{E}} experts per layer, compute for {{K}}. The table
+splits the {{TOTAL_PARAMS}} parameters by component and shows what is active on a
+single token.</p>
+
+{{PARAM_TABLE}}
+
+<figure id="g06">
+  <img src="{{G06}}" alt="Parameter budget: total vs active per token">
+  <figcaption>Total parameters (top bar) versus active parameters per token (bottom
+  bar). The grey block is the 56 experts that exist but do not run for this token.
+  Active counts are parameter counts, not FLOPs.</figcaption>
+</figure>
+
+<div class="k-slider">
+  <div class="row"><span>top-k experts per token</span><output id="kOut">{{K}}</output></div>
+  <input id="kRange" type="range" min="1" max="{{E}}" step="1" value="{{K}}"
+         aria-label="top-k experts per token">
+  <div class="k-read" id="kRead"></div>
+</div>
+<p>The slider recomputes active parameters as <code>total − expert bank + (k/{{E}}) ×
+expert bank</code>. It is the same arithmetic behind the {{ACTIVE_PCT}} figure above.
+At k=1 the model activates about {{ACTIVE_EXPERTS}} expert parameters fewer than at
+k={{K}}; at k={{E}} every expert runs and the model is dense.</p>
+
+{{COMPARE_TABLE}}
+
+<p>The comparison is about <b>shape</b>, not scale. The toy model is roughly
+1/8,000th the size of OLMoE-1B-7B and trains on {{TOKENS_SEEN}} tokens instead of 5
+trillion. What carries over is the block layout: 64 experts, top-8, no shared experts,
+QK-Norm, RoPE, and the two auxiliary losses with the paper's weights.</p>
+
+<h2><span class="num">6</span>Samples</h2>
+<p>All samples use the prompt <code>OLMoE</code> and a fixed seed per column. The
+progression is temperature 0.8 at four checkpoints; the final checkpoint is shown at
+four decoding settings. The corpus is five sentences repeated {{CORPUS_REPEATS}} times,
+so by {{N_STEPS}} steps the model reproduces it almost verbatim. That is expected — it
+demonstrates that the tokenizer, router, experts, and LM head are wired correctly, not
+that the model has learned general language.</p>
+
+{{SAMPLES_PROGRESSION}}
+
+<p>Final checkpoint, same prompt, four decoding settings:</p>
+
+{{SAMPLES_FINAL}}
+
+<p>The greedy sample is the most repetitive; temperature 0.5 is close to the corpus;
+temperature 1.0 introduces more errors. None of this is a language-model quality
+claim — the corpus has {{CORPUS_CHARS}} characters and {{VOCAB}} unique symbols.</p>
+
+<h2><span class="num">7</span>Implementation checks</h2>
+<p>{{CHECKS_SUMMARY}} These are unit checks on the code, not benchmarks: they confirm
+that the normalization, rotation, causal mask, routing arithmetic, and loss formulas
+do what the comments say.</p>
+
+{{CHECKS_TABLE}}
+
+<p>The load-balancing and z-loss checks recompute both quantities by hand from the
+router logits and compare them to the values the module returns. The causal check
+changes the last token and verifies that earlier logits do not move. The top-k check
+verifies that the weights are the raw softmax probabilities (no renormalization) and
+that every token receives exactly {{K}} experts.</p>
+
+<h2><span class="num">8</span>Where everything is</h2>
+<pre><code>OLMoE_Open_Mixture_of_Experts/
+  olmoe.py                 commented model + 300-step training demo
+  olmoe_100.py             compact ~100-line version
+  make_results.py          train, evaluate, plot -&gt; eval/metrics.json
+  make_report.py           metrics.json -&gt; RESULTS.html / RESULTS.md
+  results_template.html    this page's template
+  RESULTS.html             this report (self-contained)
+  RESULTS.md               markdown companion
+  eval/
+    metrics.json           every number in this report
+    graphs/g01..g06.png    six figures
+  checkpoints/
+    olmoe_final.pt         final state_dict (main run)
+    olmoe_noaux.pt         final state_dict (no-LB ablation)
+    manifest.json          what each file is
+  requirements.txt         torch, tqdm</code></pre>
+<p class="meta">Run from this folder: <code>python make_results.py</code> then
+<code>python make_report.py</code>. The full run is {{TRAIN_SECONDS}} on
+{{DEVICE_LABEL}} at {{MS_PER_STEP}} ms/step; the 300-step demo in
+<code>olmoe.py</code> takes about half a minute on one CPU thread. This HTML embeds
+every figure as base64, so it opens on its own.</p>
+
+<h2><span class="num">9</span>What I do <b>not</b> claim</h2>
+<ul>
+  <li>Not a reproduction of OLMoE-1B-7B. This is {{TOTAL_PARAMS}} parameters,
+    character-level, {{N_STEPS}} steps, {{TOKENS_SEEN}} tokens — not 6.9B parameters
+    and 5T tokens.</li>
+  <li>No downstream benchmarks, no instruction tuning, no held-out generalization.
+    The corpus is repeated {{CORPUS_REPEATS}} times, so the low loss is memorization.</li>
+  <li>No expert-specialization analysis beyond routing statistics; no claim that any
+    expert learned a particular linguistic feature.</li>
+  <li>No throughput or FLOPs claim. The parameter counts are exact; the wall-clock
+    number is one run on {{DEVICE_LABEL}}, not a benchmark.</li>
+  <li>The no-LB ablation is one seed at {{ABLATION_STEPS}} steps. It shows the
+    mechanism, not a scaling law.</li>
+  <li>No shared experts, no token dropping, no capacity factor, no FP8/BF16, no
+    distributed training. The toy keeps the routing structure, not the systems stack.</li>
+</ul>
+
+<h2><span class="num">10</span>Interview version, in four sentences</h2>
+<blockquote>
+  <p>I implemented OLMoE's sparse MoE block in about 100 lines: 64 fine-grained SwiGLU
+  experts per layer, top-8 dropless token-choice routing, QK-Norm, RoPE, and the
+  paper's 0.01 load-balancing plus 0.001 router z-loss. The toy model has
+  {{TOTAL_PARAMS}} parameters but only {{ACTIVE_PARAMS}} active per token
+  ({{ACTIVE_PCT}}), and I trained it for {{N_STEPS}} steps on {{DEVICE_LABEL}}.</p>
+  <p>The router stays balanced: the busiest expert gets {{MAX_SHARE}} of assignments
+  ({{MAX_RATIO}}× uniform), and per-token routing entropy is {{ENTROPY_FINAL}} of the
+  maximum. A same-seed ablation without the load-balancing term reaches
+  {{NOAUX_MAX_SHARE}} ({{NOAUX_RATIO}}× uniform), which is what the auxiliary loss is
+  for.</p>
+  <p>I verified the implementation with nine unit checks, including hand-recomputed
+  load-balancing and z-loss values, a causal-mask test, and a top-k no-renormalization
+  check. The final cross-entropy is {{CE_FINAL}}, but the corpus is repeated, so I
+  treat that as a wiring check rather than a language-model result.</p>
+  <p>The interesting number is the parameter budget: {{EXPERT_SHARE}} of the model is
+  in the expert bank, yet only one eighth of it runs per token — the memory/compute
+  trade that makes sparse MoE attractive.</p>
+</blockquote>
+
+<p class="foot">Generated {{GENERATED_AT}} by <code>make_results.py</code> and
+<code>make_report.py</code>. All six figures are embedded as base64, so this file is
+self-contained. Numbers: <code>eval/metrics.json</code>.</p>
+
+</main>
+<script>
+(function () {
+  var total = {{TOTAL_JS}}, expert = {{EXPERT_JS}}, E = {{E_JS}};
+  var range = document.getElementById("kRange");
+  var out = document.getElementById("kOut");
+  var read = document.getElementById("kRead");
+  if (!range || !out || !read) return;
+  function fmt(n) { return Math.round(n).toLocaleString("en-US"); }
+  function draw() {
+    var k = parseInt(range.value, 10);
+    var active = total - expert + expert * k / E;
+    out.textContent = k;
+    read.innerHTML = "<b>" + fmt(active) + "</b> active parameters per token &middot; " +
+      (100 * active / total).toFixed(1) + "% of " + fmt(total) + " &middot; " +
+      k + " of " + E + " experts";
+  }
+  range.addEventListener("input", draw);
+  draw();
+})();
+</script>
+</body>
+</html>
