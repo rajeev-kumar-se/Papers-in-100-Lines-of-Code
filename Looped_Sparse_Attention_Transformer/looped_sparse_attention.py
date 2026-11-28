@@ -12,10 +12,7 @@
 #     a. Next-token prediction (cross-entropy) on a tiny text corpus.
 # 3. INFERENCE:
 #     a. Autoregressive sampling, one token at a time.
-import math
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
+import math, torch, torch.nn as nn, torch.nn.functional as F
 from tqdm import tqdm
 
 # device = CPU or GPU
