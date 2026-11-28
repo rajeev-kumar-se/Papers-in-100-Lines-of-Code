@@ -5,6 +5,10 @@ implements the survey's **algorithm taxonomy**, not its citation analysis. Every
 algorithm in the taxonomy lives in one file, `classical_ml.py`, using only Python
 and PyTorch: no NumPy, scikit-learn, SciPy, pandas, or plotting libraries.
 
+A 55-algorithm taxonomy does not fit in 100 lines. The "100-line" spirit here is
+that each algorithm keeps only its essential idea; the extra lines are split
+search, numerical guards, and the shared `fit` / `predict` / `transform` API.
+
 - Paper: [Classical Machine Learning: Seventy Years of Algorithmic Learning Evolution](https://arxiv.org/abs/2408.01747)
 - Authors: Absalom E. Ezugwu, Yuh-Shan Ho, Ojonukpe S. Egwuche, Olufisayo S. Ekundayo, Annette Van Der Merwe, Apu K. Saha, Jayanta Pal
 - `2024-08-03`
@@ -37,6 +41,9 @@ python smoke_test.py
 All estimators use tensors and a small, consistent API:
 
 ```python
+import torch
+from classical_ml import LogisticRegression
+
 X = torch.randn(200, 5)
 y = (X[:, 0] + X[:, 1] > 0).long()
 

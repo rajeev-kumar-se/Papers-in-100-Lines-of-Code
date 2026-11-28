@@ -113,6 +113,10 @@ def test_ensembles(Xc, yc, Xr, yr):
     for model in regressors:
         model.fit(Xr, yr)
         assert r2(model.predict(Xr), yr) > 0.6, type(model).__name__
+    Xcat = torch.cat([Xr[:, :1], torch.randint(0, 4, (len(Xr), 1)).float(), Xr[:, 1:]], 1)
+    cat = ml.CatBoostRegressor(n_estimators=20, cat_features=[1]).fit(Xcat, yr)
+    Xcat[0, 1] = 99  # unseen category falls back to the prior
+    assert r2(cat.predict(Xcat), yr) > 0.4
 
 
 def test_anomaly():
