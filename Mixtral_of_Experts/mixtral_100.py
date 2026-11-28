@@ -1,0 +1,95 @@
+import math, torch, torch.nn as nn, torch.nn.functional as F
+from tqdm import tqdm
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+class RMSNorm(nn.Module):
+    def __init__(self, s, eps=1e-6):
+        super().__init__()
+        self.w = nn.Parameter(torch.ones(s)); self.e = eps
+    def forward(self, x):
+        return x / (x * x).mean(-1, keepdim=True).add(self.e).sqrt() * self.w
+def rope(x):
+    b, h, t, d = x.shape; half = d // 2
+    f = 1.0 / (10000.0 ** (torch.arange(0, half, device=x.device).float() / half))
+    a = torch.outer(torch.arange(t, device=x.device).float(), f)
+    c, s = a.cos()[None, None], a.sin()[None, None]
+    x1, x2 = x[..., :half], x[..., half:]
+    return torch.cat([x1 * c - x2 * s, x1 * s + x2 * c], -1)
+class Attn(nn.Module):
+    def __init__(self, dim, nh, nkv):
+        super().__init__()
+        self.nh, self.hd, self.g = nh, dim // nh, nh // nkv
+        self.wq = nn.Linear(dim, nh * (dim // nh), bias=False); self.wk = nn.Linear(dim, nkv * (dim // nh), bias=False)
+        self.wv = nn.Linear(dim, nkv * (dim // nh), bias=False); self.wo = nn.Linear(dim, dim, bias=False)
+    def forward(self, x):
+        b, t, d = x.shape
+        q = self.wq(x).view(b, t, self.nh, self.hd).transpose(1, 2)
+        kvh = self.nh // self.g
+        k = self.wk(x).view(b, t, kvh, self.hd).transpose(1, 2); v = self.wv(x).view(b, t, kvh, self.hd).transpose(1, 2)
+        q, k = rope(q), rope(k)
+        k, v = k.repeat_interleave(self.g, 1), v.repeat_interleave(self.g, 1)
+        s = (q @ k.transpose(-2, -1)) / math.sqrt(self.hd)
+        m = torch.tril(torch.ones(t, t, device=x.device)).view(1, 1, t, t)
+        a = F.softmax(s.masked_fill(m == 0, float("-inf")), -1)
+        return self.wo((a @ v).transpose(1, 2).contiguous().view(b, t, d))
+class Expert(nn.Module):
+    def __init__(self, dim, h):
+        super().__init__()
+        self.a = nn.Linear(dim, h, bias=False); self.b = nn.Linear(h, dim, bias=False); self.c = nn.Linear(dim, h, bias=False)
+    def forward(self, x):
+        return self.b(F.silu(self.a(x)) * self.c(x))
+class MoE(nn.Module):
+    def __init__(self, dim, h, E=4, k=2):
+        super().__init__()
+        self.E, self.k = E, k
+        self.experts = nn.ModuleList([Expert(dim, h) for _ in range(E)])
+        self.gate = nn.Linear(dim, E, bias=False)
+    def forward(self, x):
+        b, t, d = x.shape; xf = x.view(-1, d)
+        p = F.softmax(self.gate(xf), -1)
+        w, i = torch.topk(p, self.k, -1); w = w / w.sum(-1, keepdim=True)
+        out = torch.zeros_like(xf)
+        for e in range(self.E):
+            m = (i == e)
+            if not m.any(): continue
+            ti, sl = m.nonzero(as_tuple=True)
+            out[ti] += w[ti, sl].unsqueeze(-1) * self.experts[e](xf[ti])
+        return out.view(b, t, d)
+class Block(nn.Module):
+    def __init__(self, dim, nh, nkv, h, E, k):
+        super().__init__()
+        self.n1 = RMSNorm(dim); self.a = Attn(dim, nh, nkv)
+        self.n2 = RMSNorm(dim); self.m = MoE(dim, h, E, k)
+    def forward(self, x):
+        x = x + self.a(self.n1(x))
+        x = x + self.m(self.n2(x))
+        return x
+class Mixtral(nn.Module):
+    def __init__(self, vocab, dim=64, L=2, nh=4, nkv=2, h=128, E=4, k=2):
+        super().__init__()
+        self.tok = nn.Embedding(vocab, dim)
+        self.blocks = nn.ModuleList([Block(dim, nh, nkv, h, E, k) for _ in range(L)])
+        self.norm = RMSNorm(dim); self.head = nn.Linear(dim, vocab, bias=False)
+    def forward(self, idx):
+        x = self.tok(idx)
+        for blk in self.blocks: x = blk(x)
+        return self.head(self.norm(x))
+text = ("Mixtral of experts is a sparse mixture of experts language model. " "It uses grouped query attention with rotary positional embeddings. " "Each transformer block replaces the dense feed forward network with " "a sparse mixture of experts where a router selects the top two experts " "out of eight for every token. This keeps inference cost low while " "increasing total parameter count. ") * 4
+chars = sorted(set(text)); stoi = {c: i for i, c in enumerate(chars)}; itos = {i: c for i, c in enumerate(chars)}
+vocab = len(chars); data = torch.tensor([stoi[c] for c in text], dtype=torch.long, device=device)
+if __name__ == "__main__":
+    seq_len, batch_size, n_steps = 64, 16, 300
+    model = Mixtral(vocab=vocab).to(device); optimizer = torch.optim.AdamW(model.parameters(), lr=3e-3)
+    for step in tqdm(range(n_steps), desc="training"):
+        starts = torch.randint(0, len(data) - seq_len - 1, (batch_size,), device=device)
+        x = torch.stack([data[s:s + seq_len] for s in starts]); y = torch.stack([data[s + 1:s + seq_len + 1] for s in starts])
+        loss = F.cross_entropy(model(x).reshape(-1, vocab), y.reshape(-1))
+        optimizer.zero_grad(); loss.backward(); optimizer.step()
+        if step % 50 == 0: tqdm.write(f"step {step:4d} | loss {loss.item():.4f}")
+    @torch.no_grad()
+    def generate(start="M", n=200, temperature=0.8):
+        idx = torch.tensor([[stoi.get(start, 0)]], device=device); out = start
+        for _ in range(n):
+            logits = model(idx[:, -64:])[:, -1, :] / temperature; probs = F.softmax(logits, -1)
+            nxt = torch.multinomial(probs, 1); idx = torch.cat([idx, nxt], 1); out += itos[nxt.item()]
+        return out
+    print("\n--- generated text ---"); print(generate())
