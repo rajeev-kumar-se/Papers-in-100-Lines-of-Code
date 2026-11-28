@@ -1261,9 +1261,11 @@ class AffinityPropagation:
             R = self.damping * R + (1 - self.damping) * R_new
             pos = R.clamp_min(0)
             total = pos.sum(0)
-            A_new = torch.minimum(torch.zeros_like(R), total[None, :] - pos)
-            diagR = torch.diagonal(R)
-            A_new[eye] = total - diagR.clamp_min(0)
+            # A(i,k) = min(0, R(k,k) + sum_{i' != i,k} max(0, R(i',k)));
+            # the R(k,k) term is what lets a point stop being its own exemplar.
+            A_new = torch.minimum(torch.zeros_like(R),
+                                  torch.diagonal(R)[None, :] + total[None, :] - pos)
+            A_new[eye] = total - torch.diagonal(R).clamp_min(0)
             A = self.damping * A + (1 - self.damping) * A_new
             if (R + A - (R_new + A_new)).abs().max() < self.tol:
                 break

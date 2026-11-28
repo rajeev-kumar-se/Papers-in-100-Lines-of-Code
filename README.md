@@ -1,4 +1,4 @@
-![my badge](https://badgen.net/badge/Papers%20implemented/74)
+![my badge](https://badgen.net/badge/Papers%20implemented/75)
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](https://github.com/MaximeVandegar/Papers-in-100-Lines-of-Code/blob/master/README.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
@@ -357,6 +357,11 @@ Implementation of papers in 100 lines of code.
 - Mixtral of Experts [[arXiv]](https://arxiv.org/abs/2401.04088)
 - *Albert Q. Jiang, Alexandre Sablayrolles, Antoine Roux, Arthur Mensch, Blanche Savary, Chris Bamford, Devendra Singh Chaplot, Diego de las Casas, Emma Bou Hanna, Florian Bressand, Gianna Lengyel, Guillaume Bour, Guillaume Lample, Lélio Renard Lavaud, Lucile Saulnier, Marie-Anne Lachaux, Pierre Stock, Sandeep Subramanian, Sophia Yang, Szymon Antoniak, Teven Le Scao, Théophile Gervet, Thibaut Lavril, Thomas Wang, Timothée Lacroix, William El Sayed*
 - `2024-01-08`
+
+##### [OLMoE: Open Mixture-of-Experts Language Models]
+- OLMoE: Open Mixture-of-Experts Language Models [[arXiv]](https://arxiv.org/abs/2409.02060) [[code]](https://github.com/allenai/OLMoE)
+- *Niklas Muennighoff, Luca Soldaini, Dirk Groeneveld, Kyle Lo, Jacob Morrison, Sewon Min, Weijia Shi, Pete Walsh, Oyvind Tafjord, Nathan Lambert, Yuling Gu, Shane Arora, Akshita Bhagia, Dustin Schwenk, David Wadden, Alexander Wettig, Binyuan Hui, Tim Dettmers, Douwe Kiela, Ali Farhadi, Noah A. Smith, Pang Wei Koh, Amanpreet Singh, Hannaneh Hajishirzi*
+- `2024-09-03`
 
 ##### [LT2: Linear-Time Looped Transformers]
 - LT2: Linear-Time Looped Transformers [[arXiv]](https://arxiv.org/abs/2605.20670)
