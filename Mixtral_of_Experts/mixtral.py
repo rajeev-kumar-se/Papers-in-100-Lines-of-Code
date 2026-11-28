@@ -29,13 +29,10 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 class RMSNorm(nn.Module):
     def __init__(self, s, eps=1e-6):
         super().__init__()
-        # learnable per-feature scale, initialized to ones (identity at start)
-        self.w = nn.Parameter(torch.ones(s)); self.e = eps  # epsilon avoids div-by-zero
+        self.w = nn.Parameter(torch.ones(s)); self.e = eps  # scale; epsilon avoids div-by-zero
 
     def forward(self, x):
-        # (x * x).mean(-1, keepdim=True) = mean of squares over features
-        # .add(self.e).sqrt() = RMS (root mean square) with epsilon
-        # x / rms = normalized tensor; * self.w = learnable rescale
+        # mean of squares -> RMS -> normalize -> learnable scale
         return x / (x * x).mean(-1, keepdim=True).add(self.e).sqrt() * self.w
 
 
@@ -43,19 +40,12 @@ class RMSNorm(nn.Module):
 # RoPE: rotate q and k by position-dependent angles so attention becomes
 # position-aware. Applied to queries and keys only (not values).
 def rope(x):
-    # x shape: (batch, heads, seq_len, head_dim)
-    b, h, t, d = x.shape
-    half = d // 2  # RoPE pairs dimensions (d/2 pairs)
-    # frequencies: 1 / (10000 ^ (2i/d)) for i in 0..half-1
-    f = 1.0 / (10000.0 ** (torch.arange(0, half, device=x.device).float() / half))
-    # position indices 0..t-1, outer product with freqs -> (t, half) angles
-    a = torch.outer(torch.arange(t, device=x.device).float(), f)
-    # cos and sin for rotation, broadcast over batch and heads
-    c, s = a.cos()[None, None], a.sin()[None, None]
-    # split head_dim into two halves for rotation
-    x1, x2 = x[..., :half], x[..., half:]
-    # 2D rotation: [x1*cos - x2*sin, x1*sin + x2*cos]
-    return torch.cat([x1 * c - x2 * s, x1 * s + x2 * c], -1)
+    b, h, t, d = x.shape; half = d // 2  # (batch, heads, seq, head_dim)
+    f = 1.0 / (10000.0 ** (torch.arange(0, half, device=x.device).float() / half))  # freqs
+    a = torch.outer(torch.arange(t, device=x.device).float(), f)  # (seq, half) angles
+    c, s = a.cos()[None, None], a.sin()[None, None]  # broadcast over batch/heads
+    x1, x2 = x[..., :half], x[..., half:]  # split head_dim
+    return torch.cat([x1 * c - x2 * s, x1 * s + x2 * c], -1)  # 2D rotation
 
 
 # ---------- Grouped-Query Attention (causal) ----------
@@ -64,32 +54,21 @@ def rope(x):
 class Attn(nn.Module):
     def __init__(self, dim, nh, nkv):
         super().__init__()
-        # nh = number of query heads; hd = head dimension; g = group size
         self.nh, self.hd, self.g = nh, dim // nh, nh // nkv
-        # Q/K/V/output projections (K,V have fewer heads)
         self.wq = nn.Linear(dim, nh * (dim // nh), bias=False); self.wk = nn.Linear(dim, nkv * (dim // nh), bias=False)
         self.wv = nn.Linear(dim, nkv * (dim // nh), bias=False); self.wo = nn.Linear(dim, dim, bias=False)
 
     def forward(self, x):
-        # x: (batch, seq, dim)
         b, t, d = x.shape
-        # Q: (batch, nh, seq, head_dim)
-        q = self.wq(x).view(b, t, self.nh, self.hd).transpose(1, 2)
-        # K/V have fewer heads
+        q = self.wq(x).view(b, t, self.nh, self.hd).transpose(1, 2)  # (b, nh, t, hd)
         kvh = self.nh // self.g
         k = self.wk(x).view(b, t, kvh, self.hd).transpose(1, 2); v = self.wv(x).view(b, t, kvh, self.hd).transpose(1, 2)
-        # apply RoPE to Q and K (position info)
-        q, k = rope(q), rope(k)
-        # repeat KV heads to match Q heads (grouped query)
-        k, v = k.repeat_interleave(self.g, 1), v.repeat_interleave(self.g, 1)
-        # scaled dot-product attention scores
-        s = (q @ k.transpose(-2, -1)) / math.sqrt(self.hd)
-        # causal mask: token i can only attend to tokens <= i
-        m = torch.tril(torch.ones(t, t, device=x.device)).view(1, 1, t, t)
-        # mask future positions with -inf, then softmax
-        a = F.softmax(s.masked_fill(m == 0, float("-inf")), -1)
-        # weighted sum of values, then output projection
-        return self.wo((a @ v).transpose(1, 2).contiguous().view(b, t, d))
+        q, k = rope(q), rope(k)  # position-aware q,k
+        k, v = k.repeat_interleave(self.g, 1), v.repeat_interleave(self.g, 1)  # group repeat
+        s = (q @ k.transpose(-2, -1)) / math.sqrt(self.hd)  # scores
+        m = torch.tril(torch.ones(t, t, device=x.device)).view(1, 1, t, t)  # causal mask
+        a = F.softmax(s.masked_fill(m == 0, float("-inf")), -1)  # masked softmax
+        return self.wo((a @ v).transpose(1, 2).contiguous().view(b, t, d))  # out proj
 
 
 # ---------- SwiGLU Expert ----------
@@ -98,12 +77,10 @@ class Attn(nn.Module):
 class Expert(nn.Module):
     def __init__(self, dim, h):
         super().__init__()
-        # gate/down/up projections
         self.a = nn.Linear(dim, h, bias=False); self.b = nn.Linear(h, dim, bias=False); self.c = nn.Linear(dim, h, bias=False)
 
     def forward(self, x):
-        # SwiGLU: silu(gate(x)) * up(x), then down
-        return self.b(F.silu(self.a(x)) * self.c(x))
+        return self.b(F.silu(self.a(x)) * self.c(x))  # silu(gate)*up -> down
 
 
 # ---------- Sparse Mixture of Experts ----------
@@ -112,22 +89,21 @@ class Expert(nn.Module):
 class MoE(nn.Module):
     def __init__(self, dim, h, E=4, k=2):
         super().__init__()
-        self.E, self.k = E, k  # E = num experts, k = top-k
-        self.experts = nn.ModuleList([Expert(dim, h) for _ in range(E)])  # list of expert FFNs
-        self.gate = nn.Linear(dim, E, bias=False)  # router: token -> logits over experts
+        self.E, self.k = E, k  # num experts, top-k
+        self.experts = nn.ModuleList([Expert(dim, h) for _ in range(E)])  # expert FFNs
+        self.gate = nn.Linear(dim, E, bias=False)  # router
 
     def forward(self, x):
-        # x: (batch, seq, dim)
-        b, t, d = x.shape; xf = x.view(-1, d)  # flatten tokens: (N, dim)
+        b, t, d = x.shape; xf = x.view(-1, d)  # flatten tokens
         p = F.softmax(self.gate(xf), -1)  # router probs
-        w, i = torch.topk(p, self.k, -1); w = w / w.sum(-1, keepdim=True)  # top-k + renormalize
+        w, i = torch.topk(p, self.k, -1); w = w / w.sum(-1, keepdim=True)  # top-k + renorm
         out = torch.zeros_like(xf)  # accumulator
         for e in range(self.E):
             m = (i == e)
             if not m.any(): continue
-            ti, sl = m.nonzero(as_tuple=True)  # token & slot indices
+            ti, sl = m.nonzero(as_tuple=True)  # token & slot idx
             out[ti] += w[ti, sl].unsqueeze(-1) * self.experts[e](xf[ti])  # run expert
-        return out.view(b, t, d)  # reshape back
+        return out.view(b, t, d)  # reshape
 
 
 # ---------- Transformer Block ----------
@@ -135,8 +111,8 @@ class MoE(nn.Module):
 class Block(nn.Module):
     def __init__(self, dim, nh, nkv, h, E, k):
         super().__init__()
-        self.n1 = RMSNorm(dim); self.a = Attn(dim, nh, nkv)  # pre-attn norm + attn
-        self.n2 = RMSNorm(dim); self.m = MoE(dim, h, E, k)     # pre-MoE norm + MoE
+        self.n1 = RMSNorm(dim); self.a = Attn(dim, nh, nkv)  # norm + attn
+        self.n2 = RMSNorm(dim); self.m = MoE(dim, h, E, k)     # norm + MoE
 
     def forward(self, x):
         x = x + self.a(self.n1(x))  # attention residual
@@ -154,11 +130,9 @@ class Mixtral(nn.Module):
         self.norm = RMSNorm(dim); self.head = nn.Linear(dim, vocab, bias=False)
 
     def forward(self, idx):
-        # idx: (batch, seq) token ids
-        x = self.tok(idx)
-        for blk in self.blocks:
-            x = blk(x)
-        return self.head(self.norm(x))  # final norm then vocab logits
+        x = self.tok(idx)  # embed
+        for blk in self.blocks: x = blk(x)  # transformer blocks
+        return self.head(self.norm(x))  # norm + vocab logits
 
 
 # ---------- Tiny text corpus ----------
@@ -175,21 +149,16 @@ chars = sorted(set(text)); stoi = {c: i for i, c in enumerate(chars)}; itos = {i
 vocab = len(chars); data = torch.tensor([stoi[c] for c in text], dtype=torch.long, device=device)
 
 if __name__ == "__main__":
-    # training hyperparameters
-    seq_len, batch_size, n_steps = 64, 16, 300
-    # instantiate model and optimizer
+    seq_len, batch_size, n_steps = 64, 16, 300  # hyperparameters
     model = Mixtral(vocab=vocab).to(device); optimizer = torch.optim.AdamW(model.parameters(), lr=3e-3)
 
-    # training loop: next-token prediction
     for step in tqdm(range(n_steps), desc="training"):
         starts = torch.randint(0, len(data) - seq_len - 1, (batch_size,), device=device)
         x = torch.stack([data[s:s + seq_len] for s in starts]); y = torch.stack([data[s + 1:s + seq_len + 1] for s in starts])
         loss = F.cross_entropy(model(x).reshape(-1, vocab), y.reshape(-1))  # forward
         optimizer.zero_grad(); loss.backward(); optimizer.step()  # backprop
-        if step % 50 == 0:
-            tqdm.write(f"step {step:4d} | loss {loss.item():.4f}")
+        if step % 50 == 0: tqdm.write(f"step {step:4d} | loss {loss.item():.4f}")
 
-    # autoregressive generation
     @torch.no_grad()
     def generate(start="M", n=200, temperature=0.8):
         idx = torch.tensor([[stoi.get(start, 0)]], device=device); out = start
@@ -198,6 +167,4 @@ if __name__ == "__main__":
             nxt = torch.multinomial(probs, 1); idx = torch.cat([idx, nxt], 1); out += itos[nxt.item()]
         return out
 
-    # print a sample
-    print("\n--- generated text ---")
-    print(generate())
+    print("\n--- generated text ---"); print(generate())
