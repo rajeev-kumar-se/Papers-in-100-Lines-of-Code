@@ -1,4 +1,4 @@
-![my badge](https://badgen.net/badge/Papers%20implemented/71)
+![my badge](https://badgen.net/badge/Papers%20implemented/72)
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](https://github.com/MaximeVandegar/Papers-in-100-Lines-of-Code/blob/master/README.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
@@ -362,3 +362,8 @@ Implementation of papers in 100 lines of code.
 - LT2: Linear-Time Looped Transformers [[arXiv]](https://arxiv.org/abs/2605.20670)
 - *Chunyuan Deng, Yizhe Zhang, Rui-jie Zhu, Yuanyuan Xu, Jiarui Liu, T. S. Eugene Ng, Hanjie Chen*
 - `2026-05-22`
+
+##### [P-JiT 21K: Training a Text-to-Image Model for $21K]
+- P-JiT 21K: Training a Text-to-Image Model for $21K [[blog]](https://www.linum.ai/field-notes/pjit-21k) [[code]](https://github.com/Linum-AI/pjit-21k)
+- *Sahil Chopra, Manu Chopra*
+- `2026-11-04`
