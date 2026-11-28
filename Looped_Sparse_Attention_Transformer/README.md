@@ -8,10 +8,10 @@ Implementation in ~100 lines of code inspired by [LT2: Linear-Time Looped Transf
 - `looped_sparse_attention.py` — commented implementation
 - `looped_sparse_attention_100.py` — no-comment, ~100-line version
 - `looped_sparse_attention.ipynb` — Jupyter notebook with LaTeX derivations,
-  figures from the original papers, attention-mask plots, receptive-field
-  plots, training, and generation
+  figures from the original papers, and a runnable implementation with
+  training, generation, and correctness checks
 - `diagrams/` — schematic PNGs of this implementation
-  (`make_diagrams.py` regenerates them)
+  (`make_diagrams.py` regenerates them; needs `matplotlib` and `numpy`)
 - `diagrams/papers/` — figures reproduced from the original papers
   (see `diagrams/papers/README.md` for sources and licensing)
 

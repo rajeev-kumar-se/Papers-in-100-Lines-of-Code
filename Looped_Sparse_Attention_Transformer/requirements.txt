@@ -2,6 +2,3 @@ torch
 tqdm
 notebook
 ipykernel
-ipywidgets
-matplotlib
-numpy
