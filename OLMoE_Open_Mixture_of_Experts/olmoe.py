@@ -31,12 +31,21 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 class RMSNorm(nn.Module):
     def __init__(self, s, eps=1e-6):
         super().__init__()
-        self.w = nn.Parameter(torch.ones(s)); self.e = eps  # scale; epsilon avoids div-by-zero
-
+        self.w = nn.Parameter(torch.ones(s))
+        self.eps = eps
     def forward(self, x):
-        # mean of squares -> RMS -> normalize -> learnable scale
-        return x / (x * x).mean(-1, keepdim=True).add(self.e).sqrt() * self.w
-
+        # x / (x * x).mean(-1, keepdim=True).add(self.e).sqrt() * self.w
+        # Step 1: Square every element
+        x_squared = x ** 2
+        # Step 2: Calculate mean of squares along the last dimension
+        mean_squared = x_squared.mean(dim=-1, keepdim=True)
+        # Step 3: Calculate RMS
+        rms = torch.sqrt(mean_squared + self.eps)
+        # Step 4: Normalize input
+        normalized_x = x / rms
+        # Step 5: Apply learnable scale
+        output = normalized_x * self.w
+        return output
 
 # ---------- Rotary Positional Embeddings (RoPE) ----------
 # RoPE: rotate q and k by position-dependent angles so attention becomes
