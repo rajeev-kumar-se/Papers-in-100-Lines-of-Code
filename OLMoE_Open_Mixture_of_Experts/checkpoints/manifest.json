@@ -1,0 +1,64 @@
+{
+  "olmoe_final.pt": {
+    "config": {
+      "vocab": 256,
+      "dim": 64,
+      "L": 2,
+      "nh": 4,
+      "h": 32,
+      "E": 64,
+      "k": 8
+    },
+    "steps": 2000,
+    "best_step": 2000,
+    "best_val_ce": 1.62936682254076,
+    "seed": 0,
+    "lb_weight": 0.01,
+    "z_weight": 0.001,
+    "note": "best-validation state_dict; not resumable (optimizer state not saved)"
+  },
+  "olmoe_noaux.pt": {
+    "config": {
+      "vocab": 256,
+      "dim": 64,
+      "L": 2,
+      "nh": 4,
+      "h": 32,
+      "E": 64,
+      "k": 8
+    },
+    "steps": 500,
+    "seed": 0,
+    "lb_weight": 0.0,
+    "z_weight": 0.001,
+    "note": "no-load-balancing ablation; state_dict only"
+  },
+  "dense_baseline.pt": {
+    "config": {
+      "vocab": 256,
+      "dim": 64,
+      "L": 2,
+      "nh": 4,
+      "h": 256
+    },
+    "steps": 2000,
+    "best_step": 2000,
+    "best_val_ce": 1.6739139780402184,
+    "seed": 0,
+    "note": "matched-active dense SwiGLU baseline; state_dict only"
+  },
+  "dense_total.pt": {
+    "config": {
+      "vocab": 256,
+      "dim": 64,
+      "L": 2,
+      "nh": 4,
+      "h": 2070
+    },
+    "steps": 2000,
+    "best_step": 2000,
+    "best_val_ce": 1.6207752600312233,
+    "seed": 0,
+    "note": "total-parameter-matched dense SwiGLU baseline; state_dict only"
+  }
+}

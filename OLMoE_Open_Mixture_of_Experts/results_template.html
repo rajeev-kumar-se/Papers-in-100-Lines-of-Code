@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OLMoE on a tiny corpus — results</title>
+<title>OLMoE on WikiText-2 — results</title>
 <style>
 :root{
   color-scheme:light dark;
@@ -32,7 +32,7 @@ main{max-width:960px;margin:0 auto;padding:52px 24px 80px}
 h1{font-size:2.15rem;line-height:1.15;letter-spacing:-.022em;margin:0 0 10px}
 .lede{font-size:1.06rem;color:var(--muted);margin:0 0 8px;max-width:72ch}
 .meta{font-size:.82rem;color:var(--muted);margin:0 0 30px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
   gap:12px;margin:30px 0 8px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;
   padding:15px 17px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
@@ -87,6 +87,9 @@ a:hover{text-decoration:underline}
   padding:12px 14px}
 .ok{color:var(--s3);font-weight:700}
 .bad{color:var(--s4);font-weight:700}
+.note{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);
+  border-radius:0 10px 10px 0;padding:12px 16px;margin:16px 0;font-size:.9rem;
+  color:var(--muted)}
 .k-slider{background:var(--card);border:1px solid var(--line);border-radius:12px;
   padding:14px 18px;margin:18px 0}
 .k-slider .row{display:flex;justify-content:space-between;align-items:baseline;
@@ -112,7 +115,7 @@ a:hover{text-decoration:underline}
 <body>
 <main>
 
-<h1>OLMoE on a tiny corpus — results</h1>
+<h1>OLMoE on WikiText-2 — results</h1>
 <p class="lede">{{LEDE}}</p>
 <p class="meta">{{META}}</p>
 
@@ -133,46 +136,102 @@ from the router: load balancing (0.01) and router z-loss (0.001).</figcaption>
 
 <figure id="expert-grid">
 <div class="arch">{{EXPERT_GRID_SVG}}</div>
-<figcaption><b>One real token, all 64 experts.</b> Cell shade is the router
+<figcaption><b>One real validation byte, all 64 experts.</b> Cell shade is the router
 probability; orange outlines are the eight selected experts, numbered by rank. The
 selection is sparse, but the distribution is not a one-hot: the top-8 mass is the
 sum of the outlined cells, and the rest of the probability mass is discarded. This is
 the mechanism OLMoE scales to 64 experts per layer.</figcaption>
 </figure>
 
-<p>OLMoE's bet is <b>fine-grained experts</b>: many small FFNs, of which a few run per
-token, instead of a few large ones. The router is a single linear layer, the top-k
-weights are used as-is, and <b>dropless</b> token-choice routing means no token is
-dropped and there is no capacity factor. QK-Norm applies RMSNorm to the full query and
-key projections before splitting heads, which keeps attention logits from growing
-during training. The model is deliberately small — 2 blocks, 64 dimensions, 32-wide
-experts — but the routing and loss structure is the paper's.</p>
+<h2><span class="num">2</span>The data</h2>
+{{DATA_TABLE}}
 
-<h2><span class="num">2</span>Training</h2>
-<p>Cross-entropy falls from <b>{{CE_START}}</b> to <b>{{CE_FINAL}}</b>
-({{CE_RATIO}}×). The load-balancing loss stays near 1.0 — the value a perfectly
-uniform router would produce — and the router z-loss falls to <b>{{Z_FINAL}}</b> as
-the logits shrink. The corpus is five sentences repeated {{CORPUS_REPEATS}} times, so
-this is <b>memorization, not generalization</b>; the routing curves are the
-interesting part.</p>
+<p>WikiText-2 is a standard language-modeling corpus of Wikipedia text; the 95%
+training split is about {{TRAIN_MB}} and the official test split is about {{TEST_MB}}.
+I use the official train/test files and hold out the last 5% of the training text for
+validation, so the validation split is contiguous and no training window crosses the
+boundary. The official test split is touched only once, after the best-validation
+checkpoint has been selected.</p>
+
+<p>Tokenization is byte-level: the vocabulary is exactly the 256 possible byte values,
+with no learned merges. This makes the loss directly interpretable as bits per byte
+and avoids a tokenizer-quality confound, but it also means the model sees wiki markup,
+punctuation, and multi-byte UTF-8 characters as separate tokens. Perplexity is
+therefore over bytes, not words, and is <b>not comparable</b> to the word-level
+perplexities reported for full-scale LLMs.</p>
+
+<h2><span class="num">3</span>Headline metrics and baselines</h2>
+<p>Every model in this section is scored on the same {{N_BENCH}} held-out test bytes.
+That is a fixed random sample of the official test split ({{TEST_BYTES}} bytes total),
+drawn once with a fixed seed and shared by every model; it is a sample, so small CE
+differences carry sampling error.
+The count baselines are byte uniform, unigram, bigram, and trigram models with add-1
+smoothing, trained on the same 95% training split. There are two dense neural
+baselines, both with the same attention and embedding stack, seed, data order,
+optimizer, and learning rate. {{DENSE_STEPS_SENTENCE}}
+The <b>active-matched</b> baseline has one SwiGLU FFN per layer of hidden size
+{{DENSE_H}} — exactly the {{K}} × {{H}} width that the sparse model runs per token —
+and {{DENSE_PARAMS}} total parameters, all active. That is {{DENSE_ACTIVE_GAP}} fewer
+than the MoE's active count because the dense model has no routers; the FFN width
+itself is matched. The <b>total-matched</b> baseline
+has hidden size {{DENSE_TOTAL_H}} and {{DENSE_TOTAL_PARAMS}} total parameters, within
+0.03% of the MoE's stored count, but it runs all of them per token.
+The MoE has {{TOTAL_PARAMS}} total but {{ACTIVE_PARAMS}} active per token. Together
+the two baselines separate the compute question from the storage question.</p>
+
+{{BENCH_TABLE}}
+
+<figure id="g07">
+  <img src="{{G07}}" alt="Test cross-entropy and top-1 accuracy for count, dense, and MoE models">
+  <figcaption>Left: test cross-entropy, lower is better. Right: top-1 accuracy,
+  higher is better. Grey bars are count models; orange is the active-matched dense
+  baseline; purple is the total-matched dense baseline; blue is this run. The n-gram
+  models see at most two preceding bytes, while the neural models see 64.</figcaption>
+</figure>
+
+<p>{{BENCH_VERDICT}} The count models are a sanity check, not a compute-matched
+comparison: they have no 64-byte context and no learned representation, but a byte
+trigram is a strong baseline on a 10 MB corpus. The active-matched dense comparison
+isolates sparse routing at the same per-token FFN width. The total-matched dense
+comparison asks the complementary question: if the same number of parameters is
+stored, does sparsity help quality? It does not control compute, because the dense
+model uses every parameter on every token.</p>
+
+<p class="meta">I do not report MMLU, GSM8K, or HellaSwag. A {{TOTAL_PARAMS}}-parameter
+byte-level model trained on {{TRAIN_MB}} of text cannot produce a meaningful score on
+them. The benchmark that is meaningful at this scale is held-out next-byte prediction
+against count and dense baselines on exactly the same bytes.</p>
+
+<h2><span class="num">4</span>Training</h2>
+<p>Validation cross-entropy falls from <b>{{CE_START}}</b> at step 1 to
+<b>{{BEST_VAL}}</b> at the best checkpoint (step {{BEST_STEP}}). The final held-out
+test cross-entropy is <b>{{TEST_CE}}</b>, which is <b>{{TEST_PPL}}</b> perplexity over
+256 byte values and <b>{{TEST_BPB}}</b> bits/byte. For reference, a uniform byte
+predictor gets {{UNIFORM_CE}} cross-entropy, {{UNIFORM_PPL}} perplexity, and 8.000
+bits/byte; the model's test perplexity is {{PPL_GAIN}}× lower. {{STOPPED_EARLY_NOTE}}</p>
 
 <figure id="g01">
   <img src="{{G01}}" alt="Training curves: cross-entropy, total loss, load-balancing loss, router z-loss">
-  <figcaption>Faint line = raw value every 5 steps; solid line = exponential moving
-  average. The load-balancing loss is near its uniform value of 1.0 for the whole run;
-  the z-loss falls as the router becomes less confident in absolute logit scale.</figcaption>
+  <figcaption>Faint line = raw value every 10 steps; solid line = exponential moving
+  average. Orange is the held-out validation split. The dashed line in the
+  load-balancing panel is 1.0, the value for a perfectly uniform router. The z-loss
+  falls as the router logits shrink in absolute scale.</figcaption>
 </figure>
 
 {{MILESTONE_TABLE}}
+<p class="meta">{{MILESTONE_NOTE}}</p>
 
-<p>The fixed eval batch is 8 batches of 16 × 64 tokens from the same corpus. It is
-fixed so the curve is comparable across steps, not held out — with a repeated corpus,
-there is no clean held-out split.</p>
+<p>The run is capped at {{MAX_STEPS}} steps or {{MAX_MINUTES}} minutes, whichever comes first; it
+completed {{N_STEPS}} steps ({{TOKENS_SEEN}} byte tokens, about {{EPOCHS}} passes over
+the training split) at {{MS_PER_STEP}} ms/step on {{DEVICE_LABEL}}. The optimizer is
+AdamW with a constant learning rate, batch 16 × 64 bytes. The checkpoint with the
+lowest validation CE is kept, and the test number above is from that checkpoint, not
+from the last step.</p>
 
-<h2><span class="num">3</span>Routing</h2>
+<h2><span class="num">5</span>Routing and specialization</h2>
 <p>Uniform expert share is {{E}} experts each receiving 1/{{E}} = 1.56% of the
-assignments. At the final checkpoint the largest expert gets <b>{{MAX_SHARE}}</b>
-(<b>{{MAX_RATIO}}× uniform</b>); {{DEAD_FINAL}} experts fall below a quarter of
+assignments. At the kept best-validation checkpoint the largest expert gets <b>{{MAX_SHARE}}</b>
+(<b>{{MAX_RATIO}}× uniform</b>); {{DEAD_FINAL}} expert{{DEAD_SUFFIX}} {{DEAD_VERB}} below a quarter of
 uniform share. Mean per-token normalized routing entropy is <b>{{ENTROPY_FINAL}}</b>
 on a 0–1 scale (1.0 = uniform over all {{E}} experts; 0.5 = uniform over the chosen
 {{K}}), and the mean top-{{K}} probability mass is <b>{{TOP8_FINAL}}</b>
@@ -182,8 +241,8 @@ on a 0–1 scale (1.0 = uniform over all {{E}} experts; 0.5 = uniform over the c
 <figure id="g02">
   <img src="{{G02}}" alt="Expert utilization per layer">
   <figcaption>Share of top-8 assignments per expert. The dashed line is uniform
-  (1.56%); orange marks the busiest expert in each layer. The router is not collapsed
-  onto a handful of experts.</figcaption>
+  (1.56%); orange marks the busiest expert in each layer. The bars show how far each
+  layer is from uniform.</figcaption>
 </figure>
 
 <figure id="g03">
@@ -194,11 +253,11 @@ on a 0–1 scale (1.0 = uniform over all {{E}} experts; 0.5 = uniform over the c
 </figure>
 
 <figure id="g04">
-  <img src="{{G04}}" alt="Token by expert routing heatmap">
-  <figcaption>32 consecutive tokens × 64 experts. Rows are characters from the
-  corpus; columns are experts; shade is router probability; orange rings mark the
-  selected top-8. Different tokens use different expert sets, which is the point of a
-  token-choice router.</figcaption>
+  <img src="{{G04}}" alt="Byte by expert routing heatmap">
+  <figcaption>32 consecutive validation bytes × 64 experts. Rows are bytes (ASCII
+  characters shown); columns are experts; shade is router probability; orange rings
+  mark the selected top-8. Different bytes use different expert sets, which is the
+  point of a token-choice router.</figcaption>
 </figure>
 
 {{ROUTING_TABLE}}
@@ -209,14 +268,62 @@ concentrates. The load-balancing loss is the quantity the optimizer actually see
 <code>E · Σ f_i · P_i</code>, where <code>f_i</code> is the assignment fraction and
 <code>P_i</code> the mean router probability for expert <code>i</code>.</p>
 
-<h2><span class="num">4</span>Does the load-balancing loss matter?</h2>
+<p><b>Expert specialization by byte category.</b> For each validation token I group
+the top-8 assignments by the byte the token predicts (newline, space, digit,
+uppercase, lowercase, punctuation, other/UTF-8). The table reports the busiest expert
+for each category in each layer, its share of that category's assignments, and the
+lift over that expert's global assignment share (1.0 = no over-representation). This
+is descriptive: it shows which experts a byte class leans on, not that an expert has
+learned a linguistic concept.</p>
+
+{{SPEC_TABLE}}
+
+<figure id="g09">
+  <img src="{{G09}}" alt="Category by expert assignment heatmaps for both layers">
+  <figcaption>Rows are target-byte categories; columns are experts; shade is the share
+  of that category's top-8 assignments. Orange rings mark the busiest expert in each
+  row. The table above reports the actual top-expert share and lift; the heatmap is a
+  descriptive view of the same assignments.</figcaption>
+</figure>
+
+<p><b>Do the two layers route alike?</b> For each validation token I compare the
+layer-1 and layer-2 top-8 sets. Two independent random 8-of-64 sets share one expert
+on average, with a Jaccard overlap of about {{AGREE_EXPECTED}}. The observed mean
+overlap is {{AGREE_OVERLAP}} experts and the mean Jaccard is {{AGREE_JACCARD}}.
+{{AGREE_VERDICT}}</p>
+
+{{LAYER_AGREEMENT_TABLE}}
+
+<figure id="g11">
+  <img src="{{G11}}" alt="Histogram of shared experts between layer 1 and layer 2 top-8 sets">
+  <figcaption>Number of experts shared by the two layers' top-8 sets, per validation
+  token. The dashed line is the random 8-of-64 expectation. {{AGREE_CAPTION}}</figcaption>
+</figure>
+
+<p><b>Routing width at inference.</b> {{K_SWEEP_VERDICT}}</p>
+
+{{K_SWEEP_TABLE}}
+
+<figure id="g12">
+  <img src="{{G12}}" alt="Test cross-entropy versus active parameters for an inference-time top-k sweep">
+  <figcaption>Test cross-entropy versus active parameters per token when the trained
+  checkpoint is evaluated with different top-k values. The orange dashed line is the
+  matched-active dense baseline. The sweep is a diagnostic of the trained router, not
+  a set of models trained with different k.</figcaption>
+</figure>
+
+<p><b>Is the router doing anything?</b> {{RANDOM_CONTROL_VERDICT}}</p>
+
+{{RANDOM_CONTROL_TABLE}}
+
+<h2><span class="num">6</span>Does the load-balancing loss matter?</h2>
 <p>I trained the same model, with the same seed and the same batches, for
-{{ABLATION_STEPS}} steps with and without the 0.01 load-balancing term. At step
-{{ABLATION_STEPS}}, the run <i>with</i> LB reaches eval CE <b>{{MAIN750_CE}}</b> and a
-maximum expert share of <b>{{MAIN750_MAX_SHARE}}</b> ({{MAIN750_RATIO}}× uniform).
-The run <i>without</i> LB reaches CE <b>{{NOAUX_CE}}</b> and a maximum share of
-<b>{{NOAUX_MAX_SHARE}}</b> ({{NOAUX_RATIO}}× uniform), with
-<b>{{NOAUX_DEAD}}</b> dead experts versus {{MAIN750_DEAD}}.</p>
+{{ABLATION_ACTUAL}} steps with and without the 0.01 load-balancing term. At step
+{{AB_STEP}}, the run <i>with</i> LB reaches validation CE <b>{{AB_MAIN_CE}}</b> and a
+maximum expert share of <b>{{AB_MAIN_MAX_SHARE}}</b> ({{AB_MAIN_RATIO}}× uniform).
+The run <i>without</i> LB reaches CE <b>{{AB_NOAUX_CE}}</b> and a maximum share of
+<b>{{AB_NOAUX_MAX_SHARE}}</b> ({{AB_NOAUX_RATIO}}× uniform), with
+<b>{{AB_NOAUX_DEAD}}</b> dead experts versus {{AB_MAIN_DEAD}}.</p>
 
 {{ABLATION_TABLE}}
 
@@ -231,10 +338,10 @@ The run <i>without</i> LB reaches CE <b>{{NOAUX_CE}}</b> and a maximum share of
 assignment fractions and mean probabilities toward uniform; the z-loss is separate —
 it controls the absolute size of the router logits, not which experts win.</p>
 
-<h2><span class="num">5</span>Parameter budget</h2>
+<h2><span class="num">7</span>Parameter budget</h2>
 <p>Only <b>{{ACTIVE_PCT}}</b> of parameters run per token. The expert bank is
-<b>{{EXPERT_SHARE}}</b> of total parameters; at top-{{K}} one eighth of it runs. This is
-the OLMoE trade: memory for {{E}} experts per layer, compute for {{K}}. The table
+<b>{{EXPERT_SHARE}}</b> of total parameters; at top-{{K}} one eighth of it runs. This
+is the OLMoE trade: memory for {{E}} experts per layer, compute for {{K}}. The table
 splits the {{TOTAL_PARAMS}} parameters by component and shows what is active on a
 single token.</p>
 
@@ -255,35 +362,87 @@ single token.</p>
 </div>
 <p>The slider recomputes active parameters as <code>total − expert bank + (k/{{E}}) ×
 expert bank</code>. It is the same arithmetic behind the {{ACTIVE_PCT}} figure above.
-At k=1 only one eighth of the expert bank runs; at k={{E}} every expert runs and the
-model is dense.</p>
+At k={{K}} only {{K}}/{{E}} of the expert bank runs; at k=1 only 1/{{E}}; at k={{E}}
+every expert runs and the model is dense.</p>
 
 {{COMPARE_TABLE}}
 
-<p>The comparison is about <b>shape</b>, not scale. The toy model is roughly
-1/8,000th the size of OLMoE-1B-7B and trains on {{TOKENS_SEEN}} tokens instead of 5
-trillion. What carries over is the block layout: 64 experts, top-8, no shared experts,
-QK-Norm, RoPE, and the two auxiliary losses with the paper's weights.</p>
+<p>The comparison is about <b>shape</b>, not scale. This run is roughly 1/8,000th the
+size of OLMoE-1B-7B and trains on {{TOKENS_SEEN}} byte tokens instead of 5 trillion.
+What carries over is the block layout: 64 experts, top-8, no shared experts, QK-Norm,
+RoPE, and the two auxiliary losses with the paper's weights.</p>
 
-<h2><span class="num">6</span>Samples</h2>
-<p>All samples use the prompt <code>OLMoE</code> and a fixed seed per column. The
-progression is temperature 0.8 at four checkpoints; the final checkpoint is shown at
-four decoding settings. The corpus is five sentences repeated {{CORPUS_REPEATS}} times,
-so by {{N_STEPS}} steps the model reproduces it almost verbatim. That is expected — it
-demonstrates that the tokenizer, router, experts, and LM head are wired correctly, not
-that the model has learned general language.</p>
+<h2><span class="num">8</span>Calibration, error analysis, failure modes</h2>
+<p><b>Calibration.</b> ECE bins the top-1 confidence into 15 equal-width bins and
+averages |accuracy − confidence|; a perfectly calibrated model has ECE 0. The MoE's
+ECE is <b>{{MOE_ECE}}</b> (MCE {{MOE_MCE}}, top-1 Brier {{MOE_BRIER}}); the
+active-matched dense baseline is <b>{{DENSE_ECE}}</b> and the total-matched dense
+baseline is <b>{{DENSE_TOTAL_ECE}}</b>. This matters because softmax scores are often read as
+probabilities. At this scale they are not calibrated probabilities: the model can be
+confident and wrong, so use cross-entropy or top-k accuracy to compare models, not raw
+confidence.</p>
+
+{{CALIBRATION_TABLE}}
+
+<p>{{CALIBRATION_NOTE}}</p>
+
+<figure id="g10">
+  <img src="{{G10}}" alt="Reliability diagram and confidence histogram for MoE and dense models">
+  <figcaption>Left: empirical top-1 accuracy versus mean predicted confidence; the
+  dashed diagonal is perfect calibration. Right: distribution of the maximum softmax
+  probability. Points below the diagonal are overconfident.</figcaption>
+</figure>
+
+<p><b>Per-byte-category error.</b> The same test bytes split by target category. The
+table shows where the error concentrates; both dense baselines are shown alongside
+the MoE so the comparison is not just “the MoE is better than uniform.”</p>
+
+{{CATEGORY_TABLE}}
+
+<figure id="g08">
+  <img src="{{G08}}" alt="Per-category test cross-entropy for MoE and dense baseline">
+  <figcaption>Test cross-entropy by target byte category. The dashed line is the
+  uniform predictor. Counts above the bars are test bytes in each category; the
+  “other / UTF-8” row is small and noisy, so read it with the count in mind.</figcaption>
+</figure>
+
+<p><b>Failure modes I tested.</b> These are concrete ways this run fails. None of them
+are hidden by the headline cross-entropy, and none of them are fixed by adding more
+experts without more data or a larger model.</p>
+
+{{FAILURE_TABLE}}
+
+<h2><span class="num">9</span>Throughput</h2>
+<p>The MoE implementation loops over the {{E}} experts in Python
+(<code>for e in range(E)</code>). That is correct and readable, but it is not an
+optimized grouped-GEMM kernel. The table reports a forward pass on a fixed
+{{TP_BATCH}}-byte batch, median of 20 iterations after 5 warmups, on the same device
+as training; training ms/step is the median of the last 100 steps of each run. Both
+dense baselines use the same batch and attention stack. The MoE forward pass is
+{{TP_RATIO}}× the active-matched dense latency, and the naive loop is the main reason.
+The total-matched dense model measures {{DENSE_TOTAL_FWD}} ms. At this tiny batch the
+GPU is not saturated, so this latency comparison is not a compute-bound FLOP
+measurement. Do not read it as a claim about MoE efficiency in production; it is a
+measurement of this implementation.</p>
+
+{{THROUGHPUT_TABLE}}
+
+<h2><span class="num">10</span>Samples</h2>
+<p>All samples use the prompt <code>The</code> and a fixed seed per setting.
+{{SAMPLES_NOTE}}</p>
 
 {{SAMPLES_PROGRESSION}}
 
-<p>Final checkpoint, same prompt, four decoding settings:</p>
+<p>Best-validation checkpoint, same prompt, four decoding settings:</p>
 
 {{SAMPLES_FINAL}}
 
-<p>The greedy sample is the most repetitive; temperature 0.5 is close to the corpus;
-temperature 1.0 introduces more errors. None of this is a language-model quality
-claim — the corpus has {{CORPUS_CHARS}} characters and {{VOCAB}} unique symbols.</p>
+<p>Byte-level samples from a sub-million-parameter model are not fluent. They show
+that the tokenizer, router, experts, and LM head are wired correctly — the output has
+the spacing, punctuation, and markup statistics of the corpus — not that the model
+has learned general language. None of this is a language-model quality claim.</p>
 
-<h2><span class="num">7</span>Implementation checks</h2>
+<h2><span class="num">11</span>Implementation checks</h2>
 <p>{{CHECKS_SUMMARY}} These are unit checks on the code, not benchmarks: they confirm
 that the normalization, rotation, causal mask, routing arithmetic, and loss formulas
 do what the comments say.</p>
@@ -296,9 +455,9 @@ changes the last token and verifies that earlier logits do not move. The top-k c
 verifies that the weights are the raw softmax probabilities (no renormalization) and
 that every token receives exactly {{K}} experts.</p>
 
-<h2><span class="num">8</span>Where everything is</h2>
+<h2><span class="num">12</span>Where everything is</h2>
 <pre><code>OLMoE_Open_Mixture_of_Experts/
-  olmoe.py                 commented model + 300-step training demo
+  olmoe.py                 commented model + tiny training demo
   olmoe_100.py             compact ~100-line version
   make_results.py          train, evaluate, plot -&gt; eval/metrics.json
   make_report.py           metrics.json -&gt; RESULTS.html / RESULTS.md
@@ -307,56 +466,90 @@ that every token receives exactly {{K}} experts.</p>
   RESULTS.md               markdown companion
   eval/
     metrics.json           every number in this report
-    graphs/g01..g06.png    six figures
+    graphs/g01..g12.png    twelve figures
   checkpoints/
-    olmoe_final.pt         final state_dict (main run)
+    olmoe_final.pt         best-validation state_dict (main run)
     olmoe_noaux.pt         final state_dict (no-LB ablation)
+    dense_baseline.pt      matched-active dense baseline
+    dense_total.pt         matched-total dense baseline
     manifest.json          what each file is
-  requirements.txt         torch, tqdm</code></pre>
+  requirements.txt         torch, numpy, matplotlib</code></pre>
 <p class="meta">Run from this folder: <code>python make_results.py</code> then
-<code>python make_report.py</code>. The full run is {{TRAIN_SECONDS}} on
-{{DEVICE_LABEL}} at {{MS_PER_STEP}} ms/step; the 300-step demo in
-<code>olmoe.py</code> takes about half a minute on one CPU thread. This HTML embeds
-every figure as base64, so it opens on its own.</p>
+<code>python make_report.py</code>. The main run is {{TRAIN_SECONDS}} on
+{{DEVICE_LABEL}} at {{MS_PER_STEP}} ms/step; the ablation adds
+{{ABLATION_SECONDS}}, and the two dense baselines add {{DENSE_SECONDS}} and
+{{DENSE_TOTAL_SECONDS}}. This HTML embeds
+all twelve figures as base64, so it opens on its own.</p>
 
-<h2><span class="num">9</span>What I do <b>not</b> claim</h2>
+<h2><span class="num">13</span>What I do <b>not</b> claim</h2>
 <ul>
   <li>Not a reproduction of OLMoE-1B-7B. This is {{TOTAL_PARAMS}} parameters,
-    character-level, {{N_STEPS}} steps, {{TOKENS_SEEN}} tokens — not 6.9B parameters
-    and 5T tokens.</li>
-  <li>No downstream benchmarks, no instruction tuning, no held-out generalization.
-    The corpus is repeated {{CORPUS_REPEATS}} times, so the low loss is memorization.</li>
-  <li>No expert-specialization analysis beyond routing statistics; no claim that any
-    expert learned a particular linguistic feature.</li>
-  <li>No throughput or FLOPs claim. The parameter counts are exact; the wall-clock
-    number is one run on {{DEVICE_LABEL}}, not a benchmark.</li>
-  <li>The no-LB ablation is one seed at {{ABLATION_STEPS}} steps. It shows the
+    byte-level, {{N_STEPS}} steps, {{TOKENS_SEEN}} tokens — not 6.9B parameters and
+    5T tokens.</li>
+  <li>No downstream benchmarks, no instruction tuning, no broad generalization. The
+    test result is WikiText-2 only, and the model is tiny.</li>
+  <li>The specialization analysis is descriptive. It groups assignments by byte
+    category and reports concentration; it does not prove that an expert has learned a
+    linguistic concept, and it is not a causal intervention.</li>
+  <li>The throughput number is a naive PyTorch implementation on one device, not an
+    optimized MoE kernel and not a FLOPs claim. The parameter counts are exact; the
+    wall-clock is one measurement, not a hardware benchmark.</li>
+  <li>The count and dense baselines are small-scale sanity checks. They do not
+    establish that MoE is better or worse in general; they only say what happened at
+    this size, on this corpus, for this budget.</li>
+  <li>The no-LB ablation is one seed at {{ABLATION_ACTUAL}} steps. It shows the
     mechanism, not a scaling law.</li>
+  <li>The main comparison and both dense baselines are a single seed. There are no
+    error bars or significance tests, so small differences should not be over-read.</li>
+  <li>There is no router z-loss ablation and no trained-k ablation. The k sweep
+    evaluates one trained checkpoint at different inference widths; it is not a set of
+    models trained with different k.</li>
+  <li>No FLOP measurement. The comparison uses stored and active parameter counts plus
+    wall-clock latency, not hardware-counter FLOPs.</li>
+  <li>Byte-level tokenization means these perplexities are not comparable to
+    word-level or BPE-level numbers in the OLMoE paper.</li>
+  <li>QK-Norm is applied to the full q/k projection before the head split, not
+    per head as in the paper. At this width the difference is small, but it is a
+    deviation from the reference implementation.</li>
   <li>No shared experts, no token dropping, no capacity factor, no FP8/BF16, no
-    distributed training. The toy keeps the routing structure, not the systems stack.</li>
+    distributed training. The implementation keeps the routing structure, not the
+    systems stack.</li>
 </ul>
 
-<h2><span class="num">10</span>Interview version, in four sentences</h2>
+<p><b>Gap analysis.</b> The list above is about claims; this table is about coverage.
+It separates what this run actually measures from what a full study would need, so the
+missing pieces are explicit rather than implied.</p>
+
+{{GAP_TABLE}}
+
+<h2><span class="num">14</span>Interview version, in four sentences</h2>
 <blockquote>
   <p>I implemented OLMoE's sparse MoE block in about 100 lines: 64 fine-grained SwiGLU
   experts per layer, top-8 dropless token-choice routing, QK-Norm, RoPE, and the
-  paper's 0.01 load-balancing plus 0.001 router z-loss. The toy model has
+  paper's 0.01 load-balancing plus 0.001 router z-loss. The model has
   {{TOTAL_PARAMS}} parameters but only {{ACTIVE_PARAMS}} active per token
-  ({{ACTIVE_PCT}}), and I trained it for {{N_STEPS}} steps on {{DEVICE_LABEL}}.</p>
-  <p>The router stays balanced: the busiest expert gets {{MAX_SHARE}} of assignments
+  ({{ACTIVE_PCT}}), and I trained it from scratch on WikiText-2 for {{N_STEPS}} steps
+  on {{DEVICE_LABEL}}.</p>
+  <p>The router does not collapse: the busiest expert gets {{MAX_SHARE}} of assignments
   ({{MAX_RATIO}}× uniform), and per-token routing entropy is {{ENTROPY_FINAL}} of the
   maximum. {{ABLATION_INTERVIEW}}</p>
-  <p>I verified the implementation with nine unit checks, including hand-recomputed
+  <p>I verified the implementation with {{N_CHECKS}} unit checks, including hand-recomputed
   load-balancing and z-loss values, a causal-mask test, and a top-k no-renormalization
-  check. The final cross-entropy is {{CE_FINAL}}, but the corpus is repeated, so I
-  treat that as a wiring check rather than a language-model result.</p>
+  check. The final held-out test cross-entropy is {{TEST_CE}} ({{TEST_PPL}} byte-level
+  perplexity, {{TEST_BPB}} bits/byte, top-1 {{MOE_TOP1}}, top-5 {{MOE_TOP5}}), versus
+  {{UNIFORM_CE}} / {{UNIFORM_PPL}} for a uniform byte predictor. The best count
+  baseline is {{BEST_CLASSICAL_NAME}} at {{BEST_CLASSICAL_CE}}, the matched-active
+  dense baseline is at {{DENSE_CE}}, and the total-matched dense baseline is at
+  {{DENSE_TOTAL_CE}} ({{DENSE_TOTAL_DELTA}}).</p>
   <p>The interesting number is the parameter budget: {{EXPERT_SHARE}} of the model is
   in the expert bank, yet only one eighth of it runs per token — the memory/compute
-  trade that makes sparse MoE attractive.</p>
+  trade that makes sparse MoE attractive. The honest caveat is throughput: the naive
+  expert loop is {{TP_RATIO}}× the dense forward latency, so this implementation
+  demonstrates the routing mechanics, not an efficient MoE kernel.</p>
 </blockquote>
 
 <p class="foot">Generated {{GENERATED_AT}} by <code>make_results.py</code> and
-<code>make_report.py</code>. All six figures are embedded as base64, so this file is
+<code>make_report.py</code>. All twelve figures are embedded as base64, so this file is
 self-contained. Numbers: <code>eval/metrics.json</code>.</p>
 
 </main>
