@@ -3,12 +3,12 @@ from tqdm import tqdm
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 # kept for reference only: every usage below now calls torch.nn.RMSNorm(eps=1e-6)
 # (there is no torch.nn.RoPE, so rope() below is still the one in use)
-class RMSNorm(nn.Module):
-    def __init__(self, s, eps=1e-6):
-        super().__init__()
-        self.w = nn.Parameter(torch.ones(s)); self.e = eps
-    def forward(self, x):
-        return x / (x * x).mean(-1, keepdim=True).add(self.e).sqrt() * self.w
+# class RMSNorm(nn.Module):
+#     def __init__(self, s, eps=1e-6):
+#         super().__init__()
+#         self.w = nn.Parameter(torch.ones(s)); self.e = eps
+#     def forward(self, x):
+#         return x / (x * x).mean(-1, keepdim=True).add(self.e).sqrt() * self.w
 def rope(x):
     b, h, t, d = x.shape; half = d // 2
     f = 1.0 / (10000.0 ** (torch.arange(0, half, device=x.device).float() / half))
