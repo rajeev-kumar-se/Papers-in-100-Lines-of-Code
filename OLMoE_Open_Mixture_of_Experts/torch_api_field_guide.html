@@ -398,6 +398,27 @@
     transition: color .15s, border-color .15s;
   }
   .api-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
+  .ret-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ret {
+    display: inline-block;
+    padding: 1px 6px;
+    border: 1px solid rgba(73, 209, 125, .24);
+    border-radius: 5px;
+    background: rgba(73, 209, 125, .09);
+    color: var(--green);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 750;
+    letter-spacing: -.01em;
+    line-height: 1.55;
+    white-space: nowrap;
+  }
+  .ret-arrow { color: var(--faint); font-family: var(--mono); font-size: 11px; }
   .desc {
     margin-top: 6px;
     max-width: 390px;
@@ -713,7 +734,7 @@
     <span><i class="dot b"></i>DDPM — diffusion training/sampling</span>
     <span><i class="dot p"></i>UNet — noise predictor</span>
     <span class="spacer"></span>
-    <span>Links point to <code>pytorch/pytorch</code> main; line anchors verified 30 Nov 2026.</span>
+    <span>Green pill before a name = return type. Links point to <code>pytorch/pytorch</code> main; line anchors verified 30 Nov 2026.</span>
   </div>
 
   <table aria-label="PyTorch APIs used in OLMoE, DDPM and UNet">
@@ -723,7 +744,7 @@
     <thead>
       <tr>
         <th scope="col">#</th>
-        <th scope="col">API · what it does</th>
+        <th scope="col">Returns → API · what it does</th>
         <th scope="col">Source on GitHub</th>
         <th scope="col">Parameters</th>
         <th scope="col">Industrial use cases</th>
@@ -842,6 +863,88 @@ const DATA = [
   {g:"tqdm",n:"tqdm.write()",f:["OLMoE"],d:"Prints a line without breaking or duplicating the active progress bar.",s:"tqdm/std.py#L718",repo:"tqdm",p:[["s","line to print"]],u:["Log metrics during training","Epoch summaries with a live bar","Clean CI / notebook output"]}
 ];
 
+const RETURNS = {
+  "torch.device": "torch.device",
+  "torch.cuda.is_available()": "bool",
+  "torch.tensor()": "Tensor",
+  "torch.ones()": "Tensor",
+  "torch.zeros()": "Tensor",
+  "torch.zeros_like()": "Tensor",
+  "torch.randn()": "Tensor",
+  "torch.randn_like()": "Tensor",
+  "torch.randint()": "Tensor",
+  "torch.randperm()": "Tensor",
+  "torch.arange()": "Tensor",
+  "torch.linspace()": "Tensor",
+  "torch.cumprod()": "Tensor",
+  "torch.stack()": "Tensor",
+  "torch.cat()": "Tensor",
+  "torch.concat()": "Tensor",
+  "torch.sqrt()": "Tensor",
+  "torch.exp()": "Tensor",
+  "torch.sin()": "Tensor",
+  "torch.cos()": "Tensor",
+  "torch.outer()": "Tensor",
+  "torch.tril()": "Tensor",
+  "torch.topk()": "tuple[Tensor, Tensor]",
+  "torch.bincount()": "Tensor",
+  "torch.logsumexp()": "Tensor",
+  "torch.multinomial()": "Tensor",
+  "torch.einsum()": "Tensor",
+  "torch.reshape()": "Tensor",
+  "torch.no_grad()": "no_grad",
+  "torch.long · torch.float32": "torch.dtype",
+  "torch.nn.Module": "Module",
+  "torch.nn.Parameter": "Parameter",
+  "torch.nn.Linear": "Linear",
+  "torch.nn.Embedding": "Embedding",
+  "torch.nn.Conv2d": "Conv2d",
+  "torch.nn.ModuleList": "ModuleList",
+  "torch.nn.SiLU": "SiLU",
+  "torch.nn.init.trunc_normal_()": "Tensor",
+  "torch.nn.Module.register_buffer()": "None",
+  "torch.nn.Module.parameters()": "Iterator[Parameter]",
+  "torch.nn.Module.modules()": "Iterator[Module]",
+  "torch.nn.Module.to()": "Module",
+  "torch.nn.functional.softmax": "Tensor",
+  "torch.nn.functional.silu": "Tensor",
+  "torch.nn.functional.cross_entropy": "Tensor",
+  "torch.nn.functional.mse_loss": "Tensor",
+  "torch.nn.functional.interpolate": "Tensor",
+  "torch.nn.functional.pad": "Tensor",
+  "torch.nn.functional.group_norm": "Tensor",
+  "torch.nn.functional.dropout": "Tensor",
+  "torch.optim.AdamW": "AdamW",
+  "torch.optim.Adam": "Adam",
+  "torch.optim.Optimizer.zero_grad()": "None",
+  "torch.optim.Optimizer.step()": "float | None",
+  "torch.Tensor.backward()": "None",
+  "torch.Tensor.mean()": "Tensor",
+  "torch.Tensor.view()": "Tensor",
+  "torch.Tensor.reshape()": "Tensor",
+  "torch.Tensor.transpose()": "Tensor",
+  "torch.Tensor.contiguous()": "Tensor",
+  "torch.Tensor.flatten()": "Tensor",
+  "torch.Tensor.masked_fill()": "Tensor",
+  "torch.Tensor.pow()": "Tensor",
+  "torch.Tensor.nonzero()": "Tensor | tuple[Tensor, ...]",
+  "torch.Tensor.index_add()": "Tensor",
+  "torch.Tensor.unsqueeze()": "Tensor",
+  "torch.Tensor.item()": "float | int",
+  "torch.Tensor.uniform_()": "Tensor",
+  "torch.Tensor.to()": "Tensor",
+  "torch.Tensor.float()": "Tensor",
+  "torch.Tensor.type()": "Tensor",
+  "torch.Tensor.cpu()": "Tensor",
+  "torch.Tensor.squeeze()": "Tensor",
+  "torch.Tensor.clip()": "Tensor",
+  "torch.Tensor.any()": "Tensor",
+  "torch.Tensor.shape": "torch.Size",
+  "torch.Tensor.device": "torch.device",
+  "tqdm.tqdm()": "tqdm",
+  "tqdm.write()": "None"
+};
+
 const GROUPS = [
   {id:"core", title:"Tensor creation & math", ns:"torch.*"},
   {id:"nn", title:"Neural-network modules", ns:"torch.nn.*"},
@@ -880,7 +983,7 @@ function sourceHref(e) {
 }
 
 function searchBlob(e) {
-  const parts = [e.n, e.d, e.g, e.f.join(" ")];
+  const parts = [e.n, e.d, e.g, e.f.join(" "), RETURNS[e.n] || ""];
   e.p.forEach((p) => parts.push(p[0], p[1]));
   e.u.forEach((u) => parts.push(u));
   return parts.join(" ").toLowerCase();
@@ -910,8 +1013,12 @@ function renderRow(e, index) {
   return `
     <tr class="row" id="${escapeHtml(e.n.replace(/[^A-Za-z0-9]+/g, "-"))}">
       <td class="num">${String(index + 1).padStart(2, "0")}</td>
-      <td data-label="API">
-        <a class="api-link" href="${sourceHref(e)}" target="_blank" rel="noopener noreferrer" title="Open implementation on GitHub">${escapeHtml(e.n)}</a>
+      <td data-label="Returns → API">
+        <div class="ret-row">
+          <span class="ret" title="Return type">${escapeHtml(RETURNS[e.n] || "—")}</span>
+          <span class="ret-arrow">→</span>
+          <a class="api-link" href="${sourceHref(e)}" target="_blank" rel="noopener noreferrer" title="Open implementation on GitHub">${escapeHtml(e.n)}</a>
+        </div>
         <div class="desc">${escapeHtml(e.d)}</div>
         <div class="badges">${badges}</div>
       </td>
