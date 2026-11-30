@@ -1,6 +1,8 @@
 import math, torch, torch.nn as nn, torch.nn.functional as F
 from tqdm import tqdm
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+# kept for reference only: every usage below now calls torch.nn.RMSNorm(eps=1e-6)
+# (there is no torch.nn.RoPE, so rope() below is still the one in use)
 class RMSNorm(nn.Module):
     def __init__(self, s, eps=1e-6):
         super().__init__()
@@ -20,12 +22,14 @@ class Attn(nn.Module):
         self.nh, self.hd = nh, dim // nh
         self.wq = nn.Linear(dim, dim, bias=False); self.wk = nn.Linear(dim, dim, bias=False)
         self.wv = nn.Linear(dim, dim, bias=False); self.wo = nn.Linear(dim, dim, bias=False)
-        self.qn = RMSNorm(dim); self.kn = RMSNorm(dim)
+        # self.qn = RMSNorm(dim); self.kn = RMSNorm(dim)
+        self.qn = nn.RMSNorm(dim, eps=1e-6); self.kn = nn.RMSNorm(dim, eps=1e-6)
     def forward(self, x):
         b, t, d = x.shape
         q = self.qn(self.wq(x)).view(b, t, self.nh, self.hd).transpose(1, 2)
         k = self.kn(self.wk(x)).view(b, t, self.nh, self.hd).transpose(1, 2)
         v = self.wv(x).view(b, t, self.nh, self.hd).transpose(1, 2)
+        # no torch.nn.RoPE exists, so this stays hand-written
         q, k = rope(q), rope(k)
         s = (q @ k.transpose(-2, -1)) / math.sqrt(self.hd)
         m = torch.tril(torch.ones(t, t, device=x.device)).view(1, 1, t, t)
@@ -60,8 +64,10 @@ class MoE(nn.Module):
 class Block(nn.Module):
     def __init__(self, dim, nh, h, E, k):
         super().__init__()
-        self.n1 = RMSNorm(dim); self.attn = Attn(dim, nh)
-        self.n2 = RMSNorm(dim); self.moe = MoE(dim, h, E, k)
+        # self.n1 = RMSNorm(dim); self.attn = Attn(dim, nh)
+        self.n1 = nn.RMSNorm(dim, eps=1e-6); self.attn = Attn(dim, nh)
+        # self.n2 = RMSNorm(dim); self.moe = MoE(dim, h, E, k)
+        self.n2 = nn.RMSNorm(dim, eps=1e-6); self.moe = MoE(dim, h, E, k)
     def forward(self, x):
         x = x + self.attn(self.n1(x))
         y, lb, z = self.moe(self.n2(x))
@@ -71,7 +77,8 @@ class OLMoE(nn.Module):
         super().__init__()
         self.tok = nn.Embedding(vocab, dim)
         self.blocks = nn.ModuleList([Block(dim, nh, h, E, k) for _ in range(L)])
-        self.norm = RMSNorm(dim); self.head = nn.Linear(dim, vocab, bias=False)
+        # self.norm = RMSNorm(dim); self.head = nn.Linear(dim, vocab, bias=False)
+        self.norm = nn.RMSNorm(dim, eps=1e-6); self.head = nn.Linear(dim, vocab, bias=False)
         for m in self.modules():
             if isinstance(m, nn.Linear): nn.init.trunc_normal_(m.weight, std=0.02, a=-0.06, b=0.06)
     def forward(self, idx):
