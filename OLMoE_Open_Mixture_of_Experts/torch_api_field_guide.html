@@ -1,0 +1,1027 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PyTorch API Field Guide — OLMoE, DDPM &amp; UNet</title>
+<style>
+  :root {
+    --bg: #070b10;
+    --bg2: #0b1118;
+    --panel: #101821;
+    --panel2: #0d141c;
+    --line: #1e2b38;
+    --line2: #27384a;
+    --text: #e8eef5;
+    --muted: #93a1b1;
+    --faint: #6b7a8a;
+    --accent: #ff9e4a;
+    --accent2: #61a8ff;
+    --green: #49d17d;
+    --purple: #b48cff;
+    --red: #ff6b6b;
+    --mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --toolbar-h: 66px;
+  }
+  [data-theme="light"] {
+    --bg: #f4f6f9;
+    --bg2: #eaeff5;
+    --panel: #ffffff;
+    --panel2: #f7f9fc;
+    --line: #dbe3ec;
+    --line2: #c8d4e2;
+    --text: #0e1720;
+    --muted: #5a6b7d;
+    --faint: #8191a3;
+    --accent: #d9720a;
+    --accent2: #0b66c3;
+    --green: #128a45;
+    --purple: #6b3fd4;
+    --red: #c92a2a;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    background:
+      radial-gradient(900px 520px at 12% -10%, rgba(255, 158, 74, .13), transparent 62%),
+      radial-gradient(820px 520px at 92% 0%, rgba(97, 168, 255, .12), transparent 62%),
+      radial-gradient(700px 500px at 50% 110%, rgba(180, 140, 255, .06), transparent 70%);
+  }
+  #progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 3px;
+    width: 0%;
+    z-index: 100;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    box-shadow: 0 0 12px rgba(255, 158, 74, .5);
+  }
+  a { color: inherit; }
+  code { font-family: var(--mono); }
+
+  .hero {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 54px 28px 22px;
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .eyebrow::before {
+    content: "";
+    width: 18px;
+    height: 1px;
+    background: var(--accent);
+  }
+  h1 {
+    margin: 14px 0 14px;
+    max-width: 1060px;
+    font-size: clamp(32px, 5vw, 58px);
+    line-height: 1.03;
+    letter-spacing: -.032em;
+    font-weight: 850;
+  }
+  h1 .grad {
+    background: linear-gradient(100deg, var(--accent), #ffd08a 46%, var(--accent2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  h1 .thin { color: var(--muted); font-weight: 500; }
+  .lede {
+    max-width: 880px;
+    margin: 0;
+    color: var(--muted);
+    font-size: 16.5px;
+  }
+  .lede code {
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 1px 5px;
+    font-size: 13px;
+  }
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 22px;
+  }
+  .stat {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 9px 13px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--panel) 82%, transparent);
+  }
+  .stat b { font-size: 17px; letter-spacing: -.02em; }
+  .stat span { font-size: 11.5px; color: var(--faint); text-transform: uppercase; letter-spacing: .09em; }
+  .stat.o b { color: var(--accent); }
+  .stat.b b { color: var(--accent2); }
+  .stat.p b { color: var(--purple); }
+  .stat.g b { color: var(--green); }
+
+  .howto {
+    max-width: 1480px;
+    margin: 0 auto 8px;
+    padding: 0 28px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .howto div {
+    border: 1px solid var(--line);
+    background: color-mix(in srgb, var(--panel) 72%, transparent);
+    border-radius: 10px;
+    padding: 11px 13px;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .howto b {
+    display: block;
+    color: var(--text);
+    font-size: 11px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    margin-bottom: 3px;
+  }
+  .howto b i { color: var(--accent); font-style: normal; margin-right: 5px; }
+
+  .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    margin-top: 18px;
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .toolbar-inner {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 11px 28px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .search {
+    position: relative;
+    flex: 1 1 330px;
+    min-width: 240px;
+  }
+  .search svg {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 15px;
+    height: 15px;
+    color: var(--faint);
+    pointer-events: none;
+  }
+  .search input {
+    width: 100%;
+    padding: 10px 36px 10px 36px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    font-size: 13.5px;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .search input::placeholder { color: var(--faint); }
+  .search input:focus {
+    border-color: var(--accent2);
+    box-shadow: 0 0 0 3px rgba(97, 168, 255, .15);
+  }
+  .kbd {
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--faint);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 1px 5px;
+    background: var(--bg2);
+  }
+  .seg {
+    display: inline-flex;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--panel);
+  }
+  .seg button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 650;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+    white-space: nowrap;
+  }
+  .seg button:hover { color: var(--text); }
+  .seg button.active {
+    background: var(--bg2);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--line2);
+  }
+  .seg button[data-file="OLMoE"].active { color: var(--accent); }
+  .seg button[data-file="DDPM"].active { color: var(--accent2); }
+  .seg button[data-file="UNet"].active { color: var(--purple); }
+  select#groupFilter {
+    appearance: none;
+    padding: 9px 30px 9px 11px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background:
+      linear-gradient(45deg, transparent 50%, var(--faint) 50%) calc(100% - 15px) 50% / 5px 5px no-repeat,
+      linear-gradient(135deg, var(--faint) 50%, transparent 50%) calc(100% - 10px) 50% / 5px 5px no-repeat,
+      var(--panel);
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+    outline: none;
+    cursor: pointer;
+  }
+  .count {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--faint);
+    white-space: nowrap;
+  }
+  .icon-btn {
+    appearance: none;
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--panel);
+    color: var(--muted);
+    cursor: pointer;
+    transition: color .15s, border-color .15s, transform .15s;
+  }
+  .icon-btn:hover { color: var(--text); border-color: var(--line2); transform: translateY(-1px); }
+  .icon-btn svg { width: 16px; height: 16px; }
+
+  .wrap {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 8px 28px 90px;
+  }
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 14px 2px 4px;
+    color: var(--faint);
+    font-size: 11.5px;
+  }
+  .legend .dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-right: 5px;
+  }
+  .legend .dot.o { background: var(--accent); }
+  .legend .dot.b { background: var(--accent2); }
+  .legend .dot.p { background: var(--purple); }
+  .legend .spacer { flex: 1; }
+
+  table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0 7px;
+    table-layout: fixed;
+  }
+  col.c-num { width: 4%; }
+  col.c-api { width: 25%; }
+  col.c-src { width: 15%; }
+  col.c-par { width: 27%; }
+  col.c-use { width: 29%; }
+
+  thead th {
+    position: sticky;
+    top: var(--toolbar-h);
+    z-index: 20;
+    padding: 9px 12px;
+    text-align: left;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+    color: var(--faint);
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  thead th:first-child { padding-left: 14px; }
+
+  tbody tr.row {
+    background: var(--panel);
+    transition: background .15s;
+  }
+  tbody tr.row:hover { background: color-mix(in srgb, var(--panel) 86%, var(--accent2) 14%); }
+  tbody tr.row td {
+    padding: 15px 12px;
+    vertical-align: top;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+  }
+  tbody tr.row td:first-child {
+    border-left: 1px solid var(--line);
+    border-radius: 12px 0 0 12px;
+    padding-left: 14px;
+  }
+  tbody tr.row td:last-child {
+    border-right: 1px solid var(--line);
+    border-radius: 0 12px 12px 0;
+  }
+  .num {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--faint);
+    padding-top: 18px !important;
+  }
+  .api-link {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 14.5px;
+    font-weight: 750;
+    letter-spacing: -.015em;
+    text-decoration: none;
+    color: var(--text);
+    border-bottom: 1px dashed transparent;
+    transition: color .15s, border-color .15s;
+  }
+  .api-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
+  .desc {
+    margin-top: 6px;
+    max-width: 390px;
+    font-size: 12.4px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+  .badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .badge {
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+  }
+  .badge.olmoe { color: var(--accent); background: rgba(255, 158, 74, .1); border-color: rgba(255, 158, 74, .22); }
+  .badge.ddpm { color: var(--accent2); background: rgba(97, 168, 255, .1); border-color: rgba(97, 168, 255, .22); }
+  .badge.unet { color: var(--purple); background: rgba(180, 140, 255, .1); border-color: rgba(180, 140, 255, .22); }
+
+  .src-btn {
+    display: block;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--panel2);
+    text-decoration: none;
+    transition: border-color .15s, transform .15s, background .15s;
+  }
+  .src-btn:hover {
+    border-color: var(--accent2);
+    background: color-mix(in srgb, var(--panel2) 80%, var(--accent2) 20%);
+    transform: translateY(-1px);
+  }
+  .src-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 800;
+    color: var(--accent2);
+  }
+  .src-top .arrow { font-size: 13px; line-height: 1; }
+  .src-path {
+    display: block;
+    margin-top: 5px;
+    font-family: var(--mono);
+    font-size: 10.4px;
+    line-height: 1.35;
+    color: var(--faint);
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+  .src-line {
+    display: inline-block;
+    margin-top: 6px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--faint);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0 4px;
+    background: var(--bg2);
+  }
+
+  .params { display: grid; gap: 4px; max-width: 390px; }
+  .param {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 12.15px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+  .param code {
+    flex: 0 0 auto;
+    padding: 0 5px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--bg2);
+    color: var(--text);
+    font-size: 11.2px;
+    white-space: nowrap;
+  }
+  .param .eq { color: var(--faint); flex: 0 0 auto; }
+  .param .pd { color: var(--muted); }
+  .param.none { color: var(--faint); font-style: italic; }
+
+  .use ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+  .use li {
+    position: relative;
+    padding-left: 13px;
+    font-size: 12.15px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+  .use li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 7px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--green);
+    opacity: .75;
+  }
+
+  tr.group td {
+    padding: 27px 4px 7px;
+    border: 0;
+    background: transparent;
+  }
+  .g-inner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .g-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px rgba(255, 158, 74, .55);
+  }
+  .g-title { font-size: 15px; font-weight: 850; letter-spacing: -.015em; }
+  .g-ns {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    background: rgba(255, 158, 74, .08);
+    border: 1px solid rgba(255, 158, 74, .2);
+    border-radius: 6px;
+    padding: 2px 7px;
+  }
+  .g-count {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--faint);
+  }
+  tr.empty td {
+    padding: 60px 20px;
+    text-align: center;
+    color: var(--faint);
+    border: 1px dashed var(--line2);
+    border-radius: 12px;
+    background: var(--panel);
+  }
+  tr.empty b { display: block; color: var(--text); font-size: 16px; margin-bottom: 5px; }
+
+  footer {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 0 28px 70px;
+    color: var(--faint);
+    font-size: 12px;
+  }
+  footer .foot-card {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--panel) 76%, transparent);
+    padding: 16px 18px;
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+  }
+  footer .foot-card b { color: var(--text); }
+  footer code {
+    color: var(--muted);
+    background: var(--bg2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0 4px;
+    font-size: 11px;
+  }
+
+  #toTop {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 50;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 1px solid var(--line2);
+    background: var(--panel);
+    color: var(--text);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(8px);
+    transition: opacity .2s, transform .2s;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
+  }
+  #toTop.show { opacity: 1; pointer-events: auto; transform: translateY(0); }
+  #toTop svg { width: 17px; height: 17px; }
+
+  @media (max-width: 1100px) {
+    .howto { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    col.c-api { width: 29%; }
+    col.c-src { width: 16%; }
+    col.c-par { width: 27%; }
+    col.c-use { width: 28%; }
+  }
+  @media (max-width: 900px) {
+    :root { --toolbar-h: 0px; }
+    .hero { padding: 38px 18px 18px; }
+    .howto { padding: 0 18px; grid-template-columns: 1fr; }
+    .toolbar-inner { padding: 10px 18px; }
+    .wrap { padding: 6px 18px 70px; }
+    footer { padding: 0 18px 60px; }
+    thead { display: none; }
+    table, tbody, tr, td { display: block; width: 100%; }
+    table { border-spacing: 0; }
+    tbody tr.row {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      margin: 0 0 10px;
+      overflow: hidden;
+    }
+    tbody tr.row td {
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      border-radius: 0 !important;
+      padding: 11px 13px;
+    }
+    tbody tr.row td:last-child { border-bottom: 0; }
+    tbody tr.row td::before {
+      content: attr(data-label);
+      display: block;
+      margin-bottom: 4px;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--faint);
+    }
+    .num { display: none !important; }
+    tr.group td { padding: 22px 2px 4px; }
+    .desc { max-width: none; }
+    .params, .src-btn { max-width: none; }
+  }
+  @media print {
+    body::before, #progress, .toolbar, .howto, #toTop, .legend .spacer { display: none !important; }
+    body { background: #fff; color: #000; }
+    .hero, .wrap, footer { padding-left: 0; padding-right: 0; }
+    table { border-spacing: 0; }
+    tbody tr.row { break-inside: avoid; }
+    thead th { position: static; }
+  }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+
+<header class="hero">
+  <div class="eyebrow">Papers in 100 Lines of Code · API Field Guide</div>
+  <h1>Every PyTorch call in <span class="grad">OLMoE</span>, <span class="grad">DDPM</span> <span class="thin">and</span> <span class="grad">UNet</span></h1>
+  <p class="lede">
+    All <code>torch.*</code>, <code>torch.nn.*</code>, <code>torch.nn.functional.*</code>, optimizer, tensor-method and <code>tqdm</code> calls traced across
+    <code>olmoe.py</code>, <code>diffusion_models.py</code> and <code>unet.py</code>.
+    Click any API name or source card to open the exact implementation on GitHub.
+  </p>
+  <div class="stats">
+    <div class="stat o"><b>30</b><span>torch core</span></div>
+    <div class="stat b"><b>12</b><span>nn modules</span></div>
+    <div class="stat p"><b>8</b><span>functional</span></div>
+    <div class="stat g"><b>79</b><span>APIs total</span></div>
+    <div class="stat"><b>3</b><span>source files</span></div>
+  </div>
+</header>
+
+<div class="howto">
+  <div><b><i>01</i>Find the call</b>Search the name you saw in the code, or pick a file badge.</div>
+  <div><b><i>02</i>Open the source</b>The source card jumps to the exact file and line on GitHub.</div>
+  <div><b><i>03</i>Read the knobs</b>Every parameter is listed as <code>name = what it controls</code>.</div>
+  <div><b><i>04</i>Connect it</b>The last column maps the call to real production use cases.</div>
+</div>
+
+<div class="toolbar">
+  <div class="toolbar-inner">
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <input id="search" type="search" placeholder="Search torch.topk, mask, expert, diffusion..." autocomplete="off" aria-label="Search APIs">
+      <span class="kbd">/</span>
+    </div>
+    <div class="seg" id="fileFilter" role="group" aria-label="Filter by source file">
+      <button class="active" data-file="all">All files</button>
+      <button data-file="OLMoE">OLMoE</button>
+      <button data-file="DDPM">DDPM</button>
+      <button data-file="UNet">UNet</button>
+    </div>
+    <select id="groupFilter" aria-label="Filter by API group">
+      <option value="all">All groups</option>
+      <option value="core">torch core</option>
+      <option value="nn">nn modules</option>
+      <option value="functional">functional</option>
+      <option value="optim">optim + autograd</option>
+      <option value="tensor">tensor methods</option>
+      <option value="tqdm">tqdm</option>
+    </select>
+    <span class="count" id="count" aria-live="polite">79 of 79 calls</span>
+    <button class="icon-btn" id="themeBtn" type="button" title="Toggle theme" aria-label="Toggle theme">
+      <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+    </button>
+  </div>
+</div>
+
+<main class="wrap">
+  <div class="legend">
+    <span><i class="dot o"></i>OLMoE — sparse MoE transformer</span>
+    <span><i class="dot b"></i>DDPM — diffusion training/sampling</span>
+    <span><i class="dot p"></i>UNet — noise predictor</span>
+    <span class="spacer"></span>
+    <span>Links point to <code>pytorch/pytorch</code> main; line anchors verified 30 Nov 2026.</span>
+  </div>
+
+  <table aria-label="PyTorch APIs used in OLMoE, DDPM and UNet">
+    <colgroup>
+      <col class="c-num"><col class="c-api"><col class="c-src"><col class="c-par"><col class="c-use">
+    </colgroup>
+    <thead>
+      <tr>
+        <th scope="col">#</th>
+        <th scope="col">API · what it does</th>
+        <th scope="col">Source on GitHub</th>
+        <th scope="col">Parameters</th>
+        <th scope="col">Industrial use cases</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+
+<footer>
+  <div class="foot-card">
+    <div>
+      <b>How the links work.</b> Each source card opens the real PyTorch implementation (or the <code>tqdm</code> implementation) at the verified line on the <code>main</code> branch.
+      Line numbers can drift as upstream changes; the file path will still be correct. The parameter lists mirror the public signatures, including defaults you did not pass.
+      <br><br>
+      <b>Scope.</b> Only calls that literally appear in the three files are listed. NumPy and Python math helpers (<code>np.sqrt</code>, <code>math.sqrt</code>, <code>math.log</code>) are not PyTorch and are intentionally excluded.
+    </div>
+  </div>
+</footer>
+
+<button id="toTop" type="button" title="Back to top" aria-label="Back to top">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 14 6-6 6 6"></path></svg>
+</button>
+
+<script>
+const DATA = [
+  /* ---------------- torch core ---------------- */
+  {g:"core",n:"torch.device",f:["OLMoE","DDPM"],d:"Creates a device object that says where tensors live: CPU or a specific GPU.",s:"torch/csrc/Device.cpp",p:[["device","CPU or GPU identifier"]],u:["Pin a model to GPU or CPU","Device-agnostic training scripts","Multi-GPU / multi-node setup"]},
+  {g:"core",n:"torch.cuda.is_available()",f:["OLMoE","DDPM"],d:"Returns True when a CUDA-capable GPU and driver are usable at runtime.",s:"torch/cuda/__init__.py#L222",p:[],u:["Pick GPU when present, CPU otherwise","CI jobs that run without GPUs","Notebook portability across machines"]},
+  {g:"core",n:"torch.tensor()",f:["OLMoE"],d:"Builds a tensor from Python data with an explicit dtype and device.",s:"torch/csrc/utils/tensor_new.cpp",p:[["data","Python list or array"],["dtype","element type to use"],["device","where to allocate"],["requires_grad","track gradients or not"]],u:["Tokenize a corpus into ids","Load constants and calibration data","Small fixtures in unit tests"]},
+  {g:"core",n:"torch.ones()",f:["OLMoE","DDPM"],d:"Allocates a tensor filled with 1.0, used for masks, scales and noise-free steps.",s:"aten/src/ATen/native/TensorFactories.cpp#L938",p:[["size","shape of the new tensor"],["dtype","element type to use"],["device","where to allocate"],["requires_grad","track gradients or not"]],u:["Causal mask construction","Learnable norm scale init","Zero-noise final diffusion step"]},
+  {g:"core",n:"torch.zeros()",f:["UNet"],d:"Allocates a tensor filled with 0.0, used for accumulators, biases and zero-init branches.",s:"aten/src/ATen/native/TensorFactories.cpp#L1787",p:[["size","shape of the new tensor"],["dtype","element type to use"],["device","where to allocate"],["requires_grad","track gradients or not"]],u:["Zero-init output projections","Gradient and metric buffers","Padding and mask tensors"]},
+  {g:"core",n:"torch.zeros_like()",f:["OLMoE","DDPM"],d:"Returns a zero tensor with the same shape, dtype and device as an input.",s:"torch/_refs/__init__.py#L6183",p:[["input","template shape and dtype"],["dtype","override element type"],["device","override device"],["requires_grad","track gradients or not"]],u:["Accumulate sparse expert outputs","Set diffusion noise to zero","Allocate per-parameter scratch space"]},
+  {g:"core",n:"torch.randn()",f:["DDPM"],d:"Draws standard normal samples; in DDPM this is the starting noise x_T.",s:"aten/src/ATen/native/TensorFactories.cpp#L1329",p:[["size","shape of the new tensor"],["device","where to allocate"],["dtype","element type to use"],["generator","random source override"]],u:["Diffusion reverse-process start","Weight initialization","Noise injection for augmentation"]},
+  {g:"core",n:"torch.randn_like()",f:["DDPM"],d:"Gaussian noise with the same shape as the input; DDPM's epsilon target.",s:"aten/src/ATen/native/TensorFactories.cpp",p:[["input","template shape and dtype"],["dtype","override element type"],["device","override device"]],u:["DDPM epsilon target","Denoising score matching","Stochastic depth / dropout noise"]},
+  {g:"core",n:"torch.randint()",f:["OLMoE","DDPM"],d:"Uniform random integers in [low, high); timesteps and batch indices.",s:"aten/src/ATen/native/TensorFactories.cpp#L1105",p:[["low","inclusive lower bound"],["high","exclusive upper bound"],["size","output shape"],["device","where to allocate"],["dtype","integer element type"]],u:["Sample diffusion timesteps","Random mini-batch indices","Synthetic token / label generation"]},
+  {g:"core",n:"torch.randperm()",f:["DDPM"],d:"Returns a random permutation of 0..n-1; the standard way to shuffle a dataset.",s:"aten/src/ATen/native/TensorFactories.cpp#L1483",p:[["n","number of items"],["device","where to allocate"],["dtype","integer element type"]],u:["Shuffle training data","Random batch sampling","Cross-validation folds"]},
+  {g:"core",n:"torch.arange()",f:["OLMoE","UNet"],d:"Evenly spaced values in a range; position ids and frequency bands.",s:"aten/src/ATen/native/TensorFactories.cpp#L137",p:[["start","first value"],["end","exclusive stop value"],["step","gap between values"],["device","where to allocate"],["dtype","element type to use"]],u:["RoPE position indices","Timestep frequency bands","Plot axes / index ranges"]},
+  {g:"core",n:"torch.linspace()",f:["DDPM"],d:"N evenly spaced values between two endpoints; builds the beta noise schedule.",s:"aten/src/ATen/native/TensorFactories.cpp#L768",p:[["start","first value"],["end","last value"],["steps","how many points"],["device","where to allocate"]],u:["DDPM beta schedule","Learning-rate sweeps","Signal / time grids"]},
+  {g:"core",n:"torch.cumprod()",f:["DDPM"],d:"Cumulative product along a dimension; turns alpha_t into alpha_bar_t.",s:"aten/src/ATen/native/ReduceOps.cpp#L558",p:[["input","tensor to scan"],["dim","axis to accumulate"],["dtype","optional accumulator type"]],u:["DDPM alpha_bar schedule","RL discount factors","Compound-interest / growth curves"]},
+  {g:"core",n:"torch.stack()",f:["OLMoE"],d:"Joins tensors along a new axis; builds a batch from per-sequence tensors.",s:"aten/src/ATen/native/TensorShape.cpp#L3434",p:[["tensors","sequence of tensors"],["dim","where the new axis goes"]],u:["Batch variable-length sequences","Stack multi-head outputs","Ensemble model predictions"]},
+  {g:"core",n:"torch.cat()",f:["OLMoE","UNet"],d:"Concatenates tensors along an existing axis; RoPE halves and UNet skip connections.",s:"torch/_refs/__init__.py#L2950",p:[["tensors","sequence of tensors"],["dim","existing axis to extend"]],u:["RoPE rotate-half concat","UNet encoder-decoder skips","Join feature maps / token streams"]},
+  {g:"core",n:"torch.concat()",f:["UNet"],d:"Alias of torch.cat with an axis argument; same implementation, NumPy-style name.",s:"torch/_refs/__init__.py#L2950",p:[["tensors","sequence of tensors"],["axis","existing axis to extend"]],u:["Sinusoidal sin/cos embedding","Merge time and content features","Build batched sequences"]},
+  {g:"core",n:"torch.sqrt()",f:["OLMoE","DDPM"],d:"Element-wise square root; RMS, noise coefficients and standard deviations.",s:"torch/_refs/__init__.py#L1094",p:[["input","tensor of values"]],u:["RMSNorm denominator","DDPM alpha / beta scaling","Std-dev from variance"]},
+  {g:"core",n:"torch.exp()",f:["UNet"],d:"Element-wise e^x; creates geometrically spaced timestep frequencies.",s:"torch/_refs/__init__.py#L735",p:[["input","tensor of exponents"]],u:["Sinusoidal timestep embedding","Softmax / log-prob math","Decay and gating functions"]},
+  {g:"core",n:"torch.sin()",f:["UNet"],d:"Element-wise sine; half of the sinusoidal timestep embedding.",s:"torch/_refs/__init__.py#L1076",p:[["input","tensor of angles"]],u:["Timestep embedding in diffusion","Transformer positional encoding","Signal / wave synthesis"]},
+  {g:"core",n:"torch.cos()",f:["UNet"],d:"Element-wise cosine; the other half of the sinusoidal timestep embedding.",s:"torch/_refs/__init__.py#L705",p:[["input","tensor of angles"]],u:["Timestep embedding in diffusion","Transformer positional encoding","Rotation and phase features"]},
+  {g:"core",n:"torch.outer()",f:["OLMoE"],d:"Outer product of two 1-D tensors; builds the RoPE position-by-frequency angle table.",s:"aten/src/ATen/native/LinearAlgebra.cpp#L1323",p:[["input","first 1-D tensor"],["vec2","second 1-D tensor"]],u:["RoPE angle table","Pairwise interaction matrices","Rank-1 matrix updates"]},
+  {g:"core",n:"torch.tril()",f:["OLMoE"],d:"Keeps the lower triangle and zeros the rest; the causal attention mask.",s:"torch/_refs/__init__.py#L6476",p:[["input","matrix or batch of matrices"],["diagonal","which diagonal to keep"]],u:["Causal language-model mask","Lower-triangular covariance","Masked pooling / prefix sums"]},
+  {g:"core",n:"torch.topk()",f:["OLMoE"],d:"Returns the k largest values and their indices; the heart of MoE routing.",s:"aten/src/ATen/native/Sorting.cpp#L953",p:[["input","tensor to search"],["k","how many to keep"],["dim","axis to search"],["largest","pick biggest or smallest"],["sorted","return sorted values"]],u:["MoE top-k expert routing","Beam search candidates","Top-k retrieval / recommender"]},
+  {g:"core",n:"torch.bincount()",f:["OLMoE"],d:"Counts occurrences of non-negative integers; builds the expert load histogram.",s:"aten/src/ATen/native/SummaryOps.cpp#L84",p:[["input","non-negative integer tensor"],["weights","optional per-item weights"],["minlength","minimum output length"]],u:["Expert load balancing","Token / class frequency counts","Histogram features"]},
+  {g:"core",n:"torch.logsumexp()",f:["OLMoE"],d:"Numerically stable log(sum(exp(x))); the normalizer inside the router z-loss.",s:"torch/_refs/__init__.py#L928",p:[["input","tensor of logits"],["dim","axes to reduce"],["keepdim","keep reduced dimensions"]],u:["Router z-loss","Stable log-softmax","HMM forward / partition function"]},
+  {g:"core",n:"torch.multinomial()",f:["OLMoE"],d:"Samples indices from a probability vector; turns next-token probabilities into a token.",s:"aten/src/ATen/native/Distributions.cpp#L640",p:[["input","non-negative probability weights"],["num_samples","how many to draw"],["replacement","allow repeats or not"]],u:["Language-model text sampling","Sampling without replacement","Monte Carlo simulation"]},
+  {g:"core",n:"torch.einsum()",f:["UNet"],d:"Einstein-summation contractions; attention logits and a 1x1 conv written as one expression.",s:"aten/src/ATen/native/Linear.cpp",p:[["equation","index notation string"],["operands","tensors to contract"]],u:["Attention score computation","1x1 conv over channels","Tensor contractions in physics"]},
+  {g:"core",n:"torch.reshape()",f:["UNet"],d:"Reinterprets a tensor with a new shape, copying only when a view is impossible.",s:"torch/_refs/__init__.py#L4281",p:[["input","tensor to reshape"],["shape","target dimensions"]],u:["Flatten attention maps for softmax","Merge batch and spatial axes","Adapter / head reshaping"]},
+  {g:"core",n:"torch.no_grad()",f:["OLMoE","DDPM"],d:"Context manager / decorator that disables gradient tracking for inference.",s:"torch/autograd/grad_mode.py#L22",p:[],u:["Diffusion sampling loop","Evaluation and benchmarking","Memory-saving inference servers"]},
+  {g:"core",n:"torch.long · torch.float32",f:["OLMoE","DDPM","UNet"],d:"Dtype objects: 64-bit integers for ids/timesteps, 32-bit floats for math.",s:"torch/__init__.py",p:[],u:["Token ids and class labels","Timestep indices for embeddings","Mixed-precision-safe float math"]},
+
+  /* ---------------- nn modules ---------------- */
+  {g:"nn",n:"torch.nn.Module",f:["OLMoE","DDPM","UNet"],d:"Base class for every layer; registers parameters, buffers and child modules.",s:"torch/nn/modules/module.py#L407",p:[],u:["Every custom model and layer","Checkpointing and device moves","Hooks, pruning and quantization"]},
+  {g:"nn",n:"torch.nn.Parameter",f:["OLMoE","UNet"],d:"A tensor marked as learnable; assigning it to a Module registers it automatically.",s:"torch/nn/parameter.py#L30",p:[["data","tensor to wrap"],["requires_grad","learn it or not"]],u:["Custom RMSNorm scale","Learnable 1x1 conv weights","Fine-tuning adapters / LoRA"]},
+  {g:"nn",n:"torch.nn.Linear",f:["OLMoE","UNet"],d:"Affine projection y = xW^T + b; Q/K/V, experts, router and LM head.",s:"torch/nn/modules/linear.py#L53",p:[["in_features","input vector width"],["out_features","output vector width"],["bias","add a learnable offset"]],u:["Q/K/V attention projections","MoE expert up/down layers","Language-model output head"]},
+  {g:"nn",n:"torch.nn.Embedding",f:["OLMoE"],d:"Lookup table mapping integer token ids to dense vectors.",s:"torch/nn/modules/sparse.py#L14",p:[["num_embeddings","vocabulary size"],["embedding_dim","vector width"],["padding_idx","ignore this id"]],u:["Token embeddings in LLMs","User / item embeddings","Categorical feature encoding"]},
+  {g:"nn",n:"torch.nn.Conv2d",f:["UNet"],d:"2-D convolution over (B, C, H, W); the UNet encoder, decoder and output head.",s:"torch/nn/modules/conv.py#L388",p:[["in_channels","input channel count"],["out_channels","output channel count"],["kernel_size","filter width and height"],["stride","step between windows"],["padding","border zeros added"]],u:["Image feature extraction","Diffusion UNet denoiser","Audio spectrogram models"]},
+  {g:"nn",n:"torch.nn.ModuleList",f:["OLMoE","UNet"],d:"A list that registers its modules so parameters and state are tracked.",s:"torch/nn/modules/container.py#L341",p:[["modules","iterable of child modules"]],u:["Stack transformer blocks","Hold 64 MoE experts","UNet down / up paths"]},
+  {g:"nn",n:"torch.nn.SiLU",f:["UNet"],d:"SiLU / swish activation module: x * sigmoid(x).",s:"torch/nn/modules/activation.py#L439",p:[["inplace","overwrite the input tensor"]],u:["Diffusion UNet activations","SwiGLU expert gates","Modern CNN / YOLO backbones"]},
+  {g:"nn",n:"torch.nn.init.trunc_normal_()",f:["OLMoE"],d:"Fills a tensor from a truncated normal; OLMoE's std-0.02 initialization.",s:"torch/nn/init.py#L301",p:[["tensor","tensor to fill"],["mean","distribution center"],["std","spread of values"],["a","lower truncation bound"],["b","upper truncation bound"]],u:["Transformer weight init","Avoid exploding early logits","Stable fine-tuning starts"]},
+  {g:"nn",n:"torch.nn.Module.register_buffer()",f:["DDPM"],d:"Registers a non-learnable tensor that moves with .to() and is saved in state_dict.",s:"torch/nn/modules/module.py#L528",p:[["name","attribute name"],["tensor","buffer to register"],["persistent","save in state_dict"]],u:["Persist the noise schedule","Running mean / variance stats","Fixed positional encodings"]},
+  {g:"nn",n:"torch.nn.Module.parameters()",f:["OLMoE","DDPM"],d:"Yields every learnable parameter recursively; this is what the optimizer updates.",s:"torch/nn/modules/module.py#L2675",p:[["recurse","include child modules"]],u:["Hand weights to the optimizer","Count trainable parameters","Gradient clipping / norm"]},
+  {g:"nn",n:"torch.nn.Module.modules()",f:["OLMoE"],d:"Yields every module recursively, including self; used to apply custom initialization.",s:"torch/nn/modules/module.py#L2819",p:[],u:["Apply init to all Linear layers","LoRA / adapter injection","Quantization and pruning passes"]},
+  {g:"nn",n:"torch.nn.Module.to()",f:["OLMoE","DDPM"],d:"Moves a module's parameters and buffers to a device, or casts their dtype.",s:"torch/nn/modules/module.py#L1227",p:[["device","target device"],["dtype","target element type"],["non_blocking","async copy flag"]],u:["Move model to GPU","Switch to bfloat16 / fp16","CPU fallback in CI"]},
+
+  /* ---------------- functional ---------------- */
+  {g:"functional",n:"torch.nn.functional.softmax",f:["OLMoE","UNet"],d:"Normalizes logits into probabilities along a dimension; routing, attention and sampling.",s:"torch/nn/functional.py#L2223",p:[["input","logits to normalize"],["dim","axis to normalize"],["dtype","compute precision override"]],u:["Attention weights","MoE routing probabilities","Next-token sampling"]},
+  {g:"functional",n:"torch.nn.functional.silu",f:["OLMoE","UNet"],d:"Functional SiLU: x * sigmoid(x), the smooth activation used by SwiGLU and DDPM.",s:"torch/nn/functional.py#L2476",p:[["input","tensor to activate"],["inplace","overwrite the input"]],u:["SwiGLU expert gate","Diffusion UNet nonlinearity","Efficient fused inference"]},
+  {g:"functional",n:"torch.nn.functional.cross_entropy",f:["OLMoE"],d:"Log-softmax plus negative log-likelihood in one numerically stable op.",s:"torch/nn/functional.py#L3525",p:[["input","raw class logits"],["target","true class indices"],["weight","per-class weights"],["reduction","how to aggregate the loss"],["label_smoothing","soften target labels"]],u:["Next-token language-model loss","Image classification training","Long-tail / weighted objectives"]},
+  {g:"functional",n:"torch.nn.functional.mse_loss",f:["DDPM"],d:"Mean squared error; DDPM's epsilon-prediction training objective.",s:"torch/nn/functional.py#L4350",p:[["input","predicted values"],["target","ground-truth values"],["reduction","how to aggregate the loss"]],u:["DDPM noise prediction","Regression heads","Autoencoder reconstruction"]},
+  {g:"functional",n:"torch.nn.functional.interpolate",f:["DDPM","UNet"],d:"Resizes tensors by an output size or scale factor, using nearest or bilinear mode.",s:"torch/nn/functional.py#L5030",p:[["input","NCHW tensor"],["size","target height and width"],["scale_factor","multiplier for the size"],["mode","nearest or bilinear"],["align_corners","corner alignment rule"]],u:["UNet nearest upsampling","Resize 28x28 MNIST to 32x32","Feature-pyramid resizing"]},
+  {g:"functional",n:"torch.nn.functional.pad",f:["UNet"],d:"Pads tensor edges; adds a zero column when the embedding dimension is odd.",s:"torch/nn/functional.py#L5887",p:[["input","tensor to pad"],["pad","left/right/top/bottom amounts"],["mode","constant or reflect"],["value","fill value"]],u:["Odd-dim sinusoidal embedding","Same-padding convolutions","Sequence padding / masking"]},
+  {g:"functional",n:"torch.nn.functional.group_norm",f:["UNet"],d:"Normalizes channels in groups; stable for the small batches used in diffusion.",s:"torch/nn/functional.py#L3062",p:[["input","NCHW tensor"],["num_groups","channel groups to split"],["weight","per-channel scale"],["bias","per-channel offset"],["eps","stability constant"]],u:["Diffusion UNet normalization","Style transfer","Small-batch image models"]},
+  {g:"functional",n:"torch.nn.functional.dropout",f:["UNet"],d:"Randomly zeroes elements during training; regularizes the UNet denoiser.",s:"torch/nn/functional.py#L1520",p:[["input","tensor to regularize"],["p","probability of zeroing"],["training","apply or bypass"],["inplace","overwrite the input"]],u:["UNet residual dropout","Transformer regularization","Monte Carlo dropout uncertainty"]},
+
+  /* ---------------- optim + autograd ---------------- */
+  {g:"optim",n:"torch.optim.AdamW",f:["OLMoE"],d:"Adam with decoupled weight decay; the standard optimizer for transformer training.",s:"torch/optim/adamw.py#L20",p:[["params","tensors to optimize"],["lr","step size"],["betas","moment decay rates"],["eps","division stability term"],["weight_decay","decoupled L2 penalty"]],u:["LLM / MoE pretraining","Transformer fine-tuning","Weight-decay-sensitive models"]},
+  {g:"optim",n:"torch.optim.Adam",f:["DDPM"],d:"Adaptive moment estimation; the optimizer used to train the DDPM denoiser.",s:"torch/optim/adam.py#L35",p:[["params","tensors to optimize"],["lr","step size"],["betas","moment decay rates"],["eps","division stability term"],["weight_decay","coupled L2 penalty"]],u:["Diffusion model training","GAN training","General deep-learning default"]},
+  {g:"optim",n:"torch.optim.Optimizer.zero_grad()",f:["OLMoE","DDPM"],d:"Clears .grad on every parameter before the next backward pass.",s:"torch/optim/optimizer.py#L1109",p:[["set_to_none","free grads or zero them"]],u:["Prevent gradient accumulation","Standard training loop hygiene","Memory savings with None grads"]},
+  {g:"optim",n:"torch.optim.Optimizer.step()",f:["OLMoE","DDPM"],d:"Applies one optimizer update using the gradients accumulated by backward.",s:"torch/optim/optimizer.py#L1173",p:[["closure","optional loss re-evaluation"]],u:["Parameter update every batch","LBFGS-style closure training","Learning-rate scheduler hooks"]},
+  {g:"optim",n:"torch.Tensor.backward()",f:["OLMoE","DDPM"],d:"Reverse-mode autograd; fills .grad for every tensor that contributed to the loss.",s:"torch/autograd/__init__.py#L256",p:[["tensors","roots to differentiate"],["grad_tensors","upstream gradients"],["retain_graph","keep the graph after backward"],["create_graph","build a higher-order graph"]],u:["Train any neural network","Fine-tune pretrained weights","Gradient-based analysis / saliency"]},
+
+  /* ---------------- tensor methods ---------------- */
+  {g:"tensor",n:"torch.Tensor.mean()",f:["OLMoE"],d:"Average over a dimension; RMSNorm's mean of squares and loss averaging.",s:"torch/_refs/__init__.py#L2689",p:[["dim","axis to reduce"],["keepdim","keep reduced dimensions"],["dtype","accumulator type"]],u:["RMSNorm mean-square","Loss / metric averaging","Global average pooling"]},
+  {g:"tensor",n:"torch.Tensor.view()",f:["OLMoE"],d:"Reshapes without copying when the memory layout allows it.",s:"torch/_refs/__init__.py#L5167",p:[["shape","target dimensions"]],u:["Split heads from hidden size","Flatten tokens before routing","Merge batch and sequence axes"]},
+  {g:"tensor",n:"torch.Tensor.reshape()",f:["OLMoE"],d:"Reshapes a tensor, copying only when a view is not possible.",s:"torch/_refs/__init__.py#L4281",p:[["shape","target dimensions"]],u:["Flatten logits for cross-entropy","Merge / split attention heads","Batched matrix operations"]},
+  {g:"tensor",n:"torch.Tensor.transpose()",f:["OLMoE"],d:"Swaps two dimensions; splits heads and transposes K for attention scores.",s:"torch/_refs/__init__.py#L5072",p:[["dim0","first axis to swap"],["dim1","second axis to swap"]],u:["Head split (b, t, nh, hd)","K transpose for QK^T","Channel-last image layouts"]},
+  {g:"tensor",n:"torch.Tensor.contiguous()",f:["OLMoE"],d:"Returns a contiguous copy; required before view after a transpose.",s:"torch/_refs/__init__.py#L3180",p:[["memory_format","desired memory layout"]],u:["Merge heads after attention","cuDNN / kernel layout requirements","Safe view after transpose"]},
+  {g:"tensor",n:"torch.Tensor.flatten()",f:["OLMoE"],d:"Collapses dimensions into one; flattens expert assignments for counting.",s:"torch/_refs/__init__.py#L3303",p:[["start_dim","first dim to merge"],["end_dim","last dim to merge"]],u:["Expert load histogram","Flatten logits / labels","Collapse spatial features"]},
+  {g:"tensor",n:"torch.Tensor.masked_fill()",f:["OLMoE"],d:"Replaces entries where a boolean mask is True; -inf before causal softmax.",s:"torch/_refs/__init__.py#L6307",p:[["mask","boolean selection mask"],["value","fill value"]],u:["Causal attention masking","Padding / ignore-index masking","Invalid-logit suppression"]},
+  {g:"tensor",n:"torch.Tensor.pow()",f:["OLMoE"],d:"Element-wise power; also backs the ** operator; squares the router z-loss logits.",s:"torch/_refs/__init__.py#L1359",p:[["exponent","power to raise to"]],u:["Router z-loss square","Variance computation","Polynomial feature maps"]},
+  {g:"tensor",n:"torch.Tensor.nonzero()",f:["OLMoE"],d:"Coordinates of non-zero entries; maps top-k slots back to token indices.",s:"aten/src/ATen/native/TensorAdvancedIndexing.cpp#L2895",p:[["as_tuple","return per-dimension tuples"]],u:["Gather tokens per expert","Sparse mask to indices","Event / anomaly localization"]},
+  {g:"tensor",n:"torch.Tensor.index_add()",f:["OLMoE"],d:"Adds a source tensor into rows selected by an index; scatters expert outputs.",s:"torch/_refs/__init__.py#L4563",p:[["dim","axis to add along"],["index","row indices to update"],["source","values to add"],["alpha","scale on the source"]],u:["Scatter MoE expert outputs","Embedding-bag aggregation","Graph-neural-network message passing"]},
+  {g:"tensor",n:"torch.Tensor.unsqueeze()",f:["DDPM"],d:"Inserts a size-1 dimension so a tensor broadcasts against a larger one.",s:"torch/_refs/__init__.py#L5154",p:[["dim","where to insert the axis"]],u:["Broadcast schedule over H and W","Add channel dim to images","Align ranks before concat"]},
+  {g:"tensor",n:"torch.Tensor.item()",f:["OLMoE","DDPM"],d:"Pulls a scalar out of a one-element tensor as a Python number.",s:"aten/src/ATen/native/Scalar.cpp#L15",p:[],u:["Log loss for monitoring","Early-stopping checks","Scheduler / metric thresholds"]},
+  {g:"tensor",n:"torch.Tensor.uniform_()",f:["UNet"],d:"Fills a tensor in place with uniform samples; custom weight initialization.",s:"aten/src/ATen/native/Distributions.cpp#L249",p:[["from","inclusive lower bound"],["to","exclusive upper bound"]],u:["Zero-init 1x1 conv weights","Custom layer initialization","Exploration noise"]},
+  {g:"tensor",n:"torch.Tensor.to()",f:["DDPM"],d:"Moves or casts a tensor to a device or dtype.",s:"aten/src/ATen/native/TensorConversions.cpp#L506",p:[["device","target device"],["dtype","target element type"],["non_blocking","async copy flag"]],u:["Send batch to GPU","Cast to mixed precision","CPU fallback for export"]},
+  {g:"tensor",n:"torch.Tensor.float()",f:["OLMoE","DDPM"],d:"Casts to float32; turns uint8 pixels or integer counts into floats.",s:"aten/src/ATen/native/TensorConversions.cpp#L506",p:[],u:["Normalize uint8 images","Convert counts to ratios","Avoid integer division"]},
+  {g:"tensor",n:"torch.Tensor.type()",f:["UNet"],d:"Casts to a given dtype; the timestep tensor is forced to float32.",s:"aten/src/ATen/native/TensorConversions.cpp",p:[["dtype","target dtype or name"]],u:["Timestep embedding cast","Legacy dtype-based code","Device / dtype migration"]},
+  {g:"tensor",n:"torch.Tensor.cpu()",f:["DDPM"],d:"Copies a tensor to CPU memory; needed before plotting or NumPy export.",s:"aten/src/ATen/native/TensorConversions.cpp#L506",p:[],u:["Plot generated images","Export to NumPy / ONNX","Free GPU memory"]},
+  {g:"tensor",n:"torch.Tensor.squeeze()",f:["DDPM"],d:"Removes size-1 dimensions; drops the channel dim for imshow.",s:"torch/_refs/__init__.py#L4600",p:[["dim","axis to remove"]],u:["Drop batch / channel for plotting","Clean up singleton axes","Match shapes before concat"]},
+  {g:"tensor",n:"torch.Tensor.clip()",f:["DDPM"],d:"Clamps values into [min, max]; keeps generated pixels in [0, 1].",s:"aten/src/ATen/native/TensorCompare.cpp#L917",p:[["min","lower clamp bound"],["max","upper clamp bound"]],u:["Pixel range for display","Gradient / logit clipping","Safe value bounds"]},
+  {g:"tensor",n:"torch.Tensor.any()",f:["OLMoE"],d:"True if any element is True; skips experts with no assigned tokens.",s:"torch/_refs/__init__.py#L2463",p:[["dim","axis to reduce"]],u:["Skip empty experts","Mask / NaN existence checks","Conditional branching in models"]},
+  {g:"tensor",n:"torch.Tensor.shape",f:["OLMoE","DDPM","UNet"],d:"Tuple of dimension sizes; drives reshapes, asserts and dynamic batching.",s:"aten/src/ATen/core/TensorBase.h#L272",p:[],u:["Debug tensor ranks","Dynamic reshape targets","Assertions in custom layers"]},
+  {g:"tensor",n:"torch.Tensor.device",f:["OLMoE","UNet"],d:"The device a tensor lives on; keeps newly created tensors co-located.",s:"aten/src/ATen/core/TensorBase.h#L437",p:[],u:["Allocate masks on the same GPU","Device-agnostic helper functions","Avoid cross-device copies"]},
+
+  /* ---------------- tqdm ---------------- */
+  {g:"tqdm",n:"tqdm.tqdm()",f:["OLMoE","DDPM"],d:"Wraps an iterable with a progress bar, rate and ETA.",s:"tqdm/std.py#L242",repo:"tqdm",p:[["iterable","what to iterate over"],["desc","label above the bar"],["total","known item count"]],u:["Training-loop progress","Long data preprocessing jobs","Notebook experiment tracking"]},
+  {g:"tqdm",n:"tqdm.write()",f:["OLMoE"],d:"Prints a line without breaking or duplicating the active progress bar.",s:"tqdm/std.py#L718",repo:"tqdm",p:[["s","line to print"]],u:["Log metrics during training","Epoch summaries with a live bar","Clean CI / notebook output"]}
+];
+
+const GROUPS = [
+  {id:"core", title:"Tensor creation & math", ns:"torch.*"},
+  {id:"nn", title:"Neural-network modules", ns:"torch.nn.*"},
+  {id:"functional", title:"Functional operations", ns:"torch.nn.functional.*"},
+  {id:"optim", title:"Optimizers, autograd & training loop", ns:"torch.optim · autograd"},
+  {id:"tensor", title:"Tensor methods", ns:"x.method()"},
+  {id:"tqdm", title:"Progress bar", ns:"tqdm"}
+];
+
+const SRC_BASE = {
+  pytorch: "https://github.com/pytorch/pytorch/blob/main/",
+  tqdm: "https://github.com/tqdm/tqdm/blob/master/"
+};
+
+const state = { q: "", file: "all", group: "all" };
+const $ = (sel) => document.querySelector(sel);
+const rowsEl = $("#rows");
+const countEl = $("#count");
+
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function splitSource(s) {
+  const i = s.indexOf("#L");
+  if (i < 0) return { path: s, line: null };
+  return { path: s.slice(0, i), line: s.slice(i + 2) };
+}
+
+function sourceHref(e) {
+  return (SRC_BASE[e.repo || "pytorch"]) + e.s;
+}
+
+function searchBlob(e) {
+  const parts = [e.n, e.d, e.g, e.f.join(" ")];
+  e.p.forEach((p) => parts.push(p[0], p[1]));
+  e.u.forEach((u) => parts.push(u));
+  return parts.join(" ").toLowerCase();
+}
+
+DATA.forEach((e) => { e._blob = searchBlob(e); });
+
+function matches(e) {
+  if (state.file !== "all" && !e.f.includes(state.file)) return false;
+  if (state.group !== "all" && e.g !== state.group) return false;
+  if (!state.q) return true;
+  const tokens = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+  return tokens.every((t) => e._blob.includes(t));
+}
+
+function renderRow(e, index) {
+  const { path, line } = splitSource(e.s);
+  const repo = e.repo === "tqdm" ? "tqdm/tqdm" : "pytorch/pytorch";
+  const badges = e.f.map((f) => `<span class="badge ${f.toLowerCase()}">${f}</span>`).join("");
+  const params = e.p.length
+    ? `<div class="params">${e.p.map(([name, desc]) =>
+        `<div class="param"><code>${escapeHtml(name)}</code><span class="eq">=</span><span class="pd">${escapeHtml(desc)}</span></div>`
+      ).join("")}</div>`
+    : `<span class="param none">no parameters</span>`;
+  const uses = `<ul>${e.u.map((u) => `<li>${escapeHtml(u)}</li>`).join("")}</ul>`;
+  const lineChip = line ? `<span class="src-line">line ${line}</span>` : "";
+  return `
+    <tr class="row" id="${escapeHtml(e.n.replace(/[^A-Za-z0-9]+/g, "-"))}">
+      <td class="num">${String(index + 1).padStart(2, "0")}</td>
+      <td data-label="API">
+        <a class="api-link" href="${sourceHref(e)}" target="_blank" rel="noopener noreferrer" title="Open implementation on GitHub">${escapeHtml(e.n)}</a>
+        <div class="desc">${escapeHtml(e.d)}</div>
+        <div class="badges">${badges}</div>
+      </td>
+      <td data-label="Source">
+        <a class="src-btn" href="${sourceHref(e)}" target="_blank" rel="noopener noreferrer">
+          <span class="src-top"><span>${repo}</span><span class="arrow">↗</span></span>
+          <span class="src-path">${escapeHtml(path)}</span>
+          ${lineChip}
+        </a>
+      </td>
+      <td data-label="Parameters">${params}</td>
+      <td data-label="Industrial use cases" class="use">${uses}</td>
+    </tr>`;
+}
+
+function render() {
+  let html = "";
+  let shown = 0;
+  const total = DATA.length;
+
+  GROUPS.forEach((g) => {
+    const items = DATA.filter((e) => e.g === g.id && matches(e));
+    if (!items.length) return;
+    shown += items.length;
+    html += `
+      <tr class="group" id="g-${g.id}">
+        <td colspan="5">
+          <div class="g-inner">
+            <span class="g-dot"></span>
+            <span class="g-title">${g.title}</span>
+            <code class="g-ns">${g.ns}</code>
+            <span class="g-count">${items.length} ${items.length === 1 ? "call" : "calls"}</span>
+          </div>
+        </td>
+      </tr>`;
+    items.forEach((e) => { html += renderRow(e, DATA.indexOf(e)); });
+  });
+
+  if (!shown) {
+    html = `<tr class="empty"><td colspan="5"><b>No APIs matched.</b>Try a broader search like "mask", "expert" or "norm", or reset the filters.</td></tr>`;
+  }
+
+  rowsEl.innerHTML = html;
+  countEl.textContent = `${shown} of ${total} calls`;
+}
+
+function setFile(file, btn) {
+  state.file = file;
+  document.querySelectorAll("#fileFilter button").forEach((b) => b.classList.toggle("active", b === btn));
+  render();
+}
+
+document.querySelectorAll("#fileFilter button").forEach((btn) => {
+  btn.addEventListener("click", () => setFile(btn.dataset.file, btn));
+});
+
+$("#groupFilter").addEventListener("change", (ev) => {
+  state.group = ev.target.value;
+  render();
+});
+
+$("#search").addEventListener("input", (ev) => {
+  state.q = ev.target.value.trim();
+  render();
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "/" && document.activeElement !== $("#search")) {
+    ev.preventDefault();
+    $("#search").focus();
+    $("#search").select();
+  }
+  if (ev.key === "Escape" && document.activeElement === $("#search")) {
+    $("#search").value = "";
+    state.q = "";
+    render();
+    $("#search").blur();
+  }
+});
+
+const themeBtn = $("#themeBtn");
+const themeIcon = $("#themeIcon");
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  themeIcon.innerHTML = theme === "light"
+    ? '<circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>'
+    : '<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"></path>';
+}
+let savedTheme = null;
+try { savedTheme = localStorage.getItem("torch-guide-theme"); } catch (err) {}
+applyTheme(savedTheme === "light" ? "light" : "dark");
+themeBtn.addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  applyTheme(next);
+  try { localStorage.setItem("torch-guide-theme", next); } catch (err) {}
+});
+
+const progress = $("#progress");
+const toTop = $("#toTop");
+function onScroll() {
+  const h = document.documentElement;
+  const max = h.scrollHeight - h.clientHeight;
+  progress.style.width = max > 0 ? `${(h.scrollTop / max) * 100}%` : "0%";
+  toTop.classList.toggle("show", h.scrollTop > 700);
+}
+document.addEventListener("scroll", onScroll, { passive: true });
+toTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+
+render();
+onScroll();
+</script>
+</body>
+</html>
